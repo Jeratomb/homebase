@@ -1,0 +1,8 @@
+#!/bin/sh
+# Blockiert Commits, die Secrets enthalten (gitleaks).
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "FEHLER: gitleaks ist nicht installiert. Commit abgebrochen." >&2
+  echo "Installation: https://github.com/gitleaks/gitleaks/releases (Binary nach ~/.local/bin/gitleaks)." >&2
+  exit 1
+fi
+exec gitleaks git --staged --redact --config .gitleaks.toml
