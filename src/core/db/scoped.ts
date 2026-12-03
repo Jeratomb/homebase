@@ -1,4 +1,4 @@
-import { and, eq, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { HouseholdTable } from "./household-table";
 
@@ -6,6 +6,10 @@ type Managed = "id" | "householdId" | "createdAt";
 
 export interface ScopedDb {
   readonly householdId: string;
+  /**
+   * `where` may only reference columns of `table`: subqueries into other tables
+   * are NOT household-filtered. It is parenthesised before being ANDed with the scope.
+   */
   findMany<T extends HouseholdTable>(table: T, where?: SQL): Promise<T["$inferSelect"][]>;
   findById<T extends HouseholdTable>(table: T, id: string): Promise<T["$inferSelect"] | undefined>;
   insert<T extends HouseholdTable>(table: T, values: Omit<T["$inferInsert"], Managed>): Promise<T["$inferSelect"]>;
@@ -39,17 +43,21 @@ export function createScopedDb(d1: D1Database, householdId: string): ScopedDb {
   const own = (table: HouseholdTable) => eq(table.householdId, householdId);
   const byId = (table: HouseholdTable, id: string) => and(own(table), eq(table.id, id));
 
+  // No `this` below: methods must keep working when destructured.
+  const findById: ScopedDb["findById"] = async (table, id) => {
+    const rows = await db.select().from(table).where(byId(table, id)).limit(1);
+    return rows[0];
+  };
+
   return {
     householdId,
 
     async findMany(table, where) {
-      return db.select().from(table).where(where ? and(own(table), where) : own(table));
+      // Parenthesise the caller's fragment: a raw top-level OR must not escape the household filter.
+      return db.select().from(table).where(where ? and(own(table), sql`(${where})`) : own(table));
     },
 
-    async findById(table, id) {
-      const rows = await db.select().from(table).where(byId(table, id)).limit(1);
-      return rows[0];
-    },
+    findById,
 
     async insert(table, values) {
       const rows = await db
@@ -63,7 +71,7 @@ export function createScopedDb(d1: D1Database, householdId: string): ScopedDb {
 
     async update(table, id, values) {
       const clean = stripManaged(values);
-      if (Object.keys(clean).length === 0) return this.findById(table, id);
+      if (Object.keys(clean).length === 0) return findById(table, id);
       const rows = await db.update(table).set(clean).where(byId(table, id)).returning();
       return rows[0];
     },

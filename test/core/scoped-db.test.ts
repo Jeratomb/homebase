@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/core/db/client";
 import { households } from "@/core/db/schema";
@@ -46,6 +46,25 @@ describe("scoped db", () => {
   it("findMany combines extra filter with household filter", async () => {
     await createScopedDb(env.DB, B).insert(notes, { text: "b-only" });
     expect(await createScopedDb(env.DB, A).findMany(notes, eq(notes.text, "b-only"))).toEqual([]);
+  });
+
+  it("raw sql OR in where cannot escape household filter", async () => {
+    await createScopedDb(env.DB, B).insert(notes, { text: "b-secret" });
+    const a = createScopedDb(env.DB, A);
+    await a.insert(notes, { text: "x" });
+    const rows = await a.findMany(notes, sql`${notes.text} = 'x' or 1 = 1`);
+    expect(rows).toHaveLength(1);
+    expect(rows.every((r) => r.householdId === A)).toBe(true);
+  });
+
+  it("methods work when destructured", async () => {
+    const { findMany, findById, insert, update, remove } = createScopedDb(env.DB, A);
+    const row = await insert(notes, { text: "d" });
+    expect(await findById(notes, row.id)).toBeDefined();
+    expect((await update(notes, row.id, { text: "d2" }))?.text).toBe("d2");
+    expect((await update(notes, row.id, {}))?.text).toBe("d2");
+    expect(await findMany(notes)).toHaveLength(1);
+    expect(await remove(notes, row.id)).toBe(true);
   });
 
   it("findById of other household returns undefined", async () => {
