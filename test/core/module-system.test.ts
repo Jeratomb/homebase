@@ -123,6 +123,15 @@ describe("module system", () => {
     expect(res.status).toBe(201);
   });
 
+  it("bodyless GET/DELETE without Content-Type work (browser/apiFetch)", async () => {
+    const { appA } = await setup();
+    const c = (await (await req(appA, "POST", "/api/notes", { body: { text: "n" } })).json()) as { id: string };
+    const p = `/api/notes/${c.id}`;
+    expect((await req(appA, "GET", p, { contentType: null })).status).toBe(200);
+    expect((await req(appA, "GET", "/api/notes/123", { contentType: null })).status).toBe(404);
+    expect((await req(appA, "DELETE", p, { contentType: null })).status).toBe(204);
+  });
+
   it("non-uuid id returns 404", async () => {
     const { appA } = await setup();
     const res = await req(appA, "GET", "/api/notes/123");

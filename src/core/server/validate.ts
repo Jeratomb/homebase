@@ -36,10 +36,6 @@ export function jsonBody<S extends z.ZodType>(
 /** `:id` must be a UUID; otherwise 404 so ids cannot be probed. */
 export function idParam(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    // The validator treats any other Content-Type as an empty body, which would turn a
-    // mistyped request into a silent no-op. Reject it explicitly.
-    const type = c.req.header("Content-Type")?.split(";")[0]?.trim().toLowerCase();
-    if (type !== "application/json") return c.json({ error: "unsupported_media_type" }, 415);
     if (!UUID.test(c.req.param("id") ?? "")) return c.json({ error: "not_found" }, 404);
     await next();
   };
