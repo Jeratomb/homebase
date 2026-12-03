@@ -1,0 +1,24 @@
+# --- Secrets: NIEMALS committen ---
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+
+# Dependencies & build
+node_modules/
+dist/
+.wrangler/
+coverage/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Logs
+*.log
