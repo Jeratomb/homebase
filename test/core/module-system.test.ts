@@ -1,7 +1,9 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import type { AppEnv, ServerModule } from "@/core/server/types";
+import { jsonBody } from "@/core/server/validate";
+import { createNoteSchema, updateNoteSchema } from "../fixtures/notes-module/contracts";
 import { notesModule } from "../fixtures/notes-module/server";
 import { req, seedHousehold, testApp, testSession } from "../helpers";
 
@@ -105,5 +107,17 @@ describe("module system", () => {
     const text = await res.text();
     expect(JSON.parse(text)).toEqual({ error: "bad_request" });
     expect(text).not.toContain("leaky");
+  });
+
+  it("validated body is typed from the schema (compile-time guard)", () => {
+    const r = new Hono<AppEnv>();
+    r.post("/", jsonBody(createNoteSchema), (c) => {
+      expectTypeOf(c.req.valid("json")).toEqualTypeOf<{ text: string }>();
+      return c.body(null, 204);
+    });
+    r.patch("/", jsonBody(updateNoteSchema), (c) => {
+      expectTypeOf(c.req.valid("json")).toEqualTypeOf<{ text?: string | undefined }>();
+      return c.body(null, 204);
+    });
   });
 });

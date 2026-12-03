@@ -10,7 +10,7 @@ const routes = new Hono<AppEnv>();
 routes.get("/", async (c) => c.json(await c.get("db").findMany(notes)));
 
 routes.post("/", jsonBody(createNoteSchema), async (c) => {
-  const body = c.req.valid("json" as never) as { text: string };
+  const body = c.req.valid("json");
   return c.json(await c.get("db").insert(notes, { text: body.text }), 201);
 });
 
@@ -20,7 +20,7 @@ routes.get("/:id", idParam(), async (c) => {
 });
 
 routes.patch("/:id", idParam(), jsonBody(updateNoteSchema), async (c) => {
-  const body = c.req.valid("json" as never) as { text?: string };
+  const body = c.req.valid("json");
   const row = await c.get("db").update(notes, c.req.param("id"), body);
   return row ? c.json(row) : c.json({ error: "not_found" }, 404);
 });
