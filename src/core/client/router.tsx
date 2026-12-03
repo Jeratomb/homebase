@@ -16,6 +16,7 @@ export function createAppRouter(modules: ClientModule[], history?: RouterHistory
 
   const rootRoute = createRootRoute({
     component: () => <AppShell modules={sorted} />,
+    notFoundComponent: () => <EmptyState title={strings.appName} text={strings.notFound} />,
   });
 
   const indexRoute = createRoute({

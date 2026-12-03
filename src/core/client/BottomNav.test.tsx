@@ -53,4 +53,9 @@ describe("BottomNav", () => {
     expect(within(nav).queryAllByRole("link")).toHaveLength(0);
     expect(screen.getByText("Noch keine Bereiche aktiviert.")).toBeTruthy();
   });
+
+  it("shows a German not-found view for unknown paths", async () => {
+    await renderAt(modules, "/does-not-exist");
+    expect(await screen.findByText("Seite nicht gefunden.")).toBeTruthy();
+  });
 });

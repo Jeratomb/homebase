@@ -11,7 +11,7 @@ describe("queryRetry", () => {
     expect([0, 1, 2].map((n) => queryRetry(n, e))).toEqual([true, true, true]);
     expect(queryRetry(3, e)).toBe(false);
   });
-  it.each([400, 401, 403, 404])("never retries %i", (status) => {
+  it.each([400, 401, 403, 404, 405, 409, 410, 422, 499])("never retries %i", (status) => {
     expect(queryRetry(0, new ApiError(status, "x"))).toBe(false);
   });
   it("retries 500 until failureCount 2", () => {
@@ -30,6 +30,9 @@ describe("queryRetry", () => {
 describe("queryRetryDelay", () => {
   it("honours Retry-After", () => {
     expect(queryRetryDelay(0, new ApiError(429, "rate_limited", 30000))).toBe(30000);
+  });
+  it("caps Retry-After at 60000 ms", () => {
+    expect(queryRetryDelay(0, new ApiError(429, "rate_limited", 86_400_000))).toBe(60000);
   });
   it("uses exponential backoff with jitter", () => {
     const e = new TypeError("x");
@@ -54,6 +57,21 @@ describe("apiFetch", () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject({ status: 429, code: "rate_limited", retryAfterMs: 12000 });
     expect(fetchMock).toHaveBeenCalledWith("/api/x", { credentials: "same-origin" });
+  });
+  it("uses unknown_error for a non-JSON body", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<html>", { status: 502 })));
+    const err = await apiFetch("/api/x").catch((e: unknown) => e);
+    expect(err).toMatchObject({ status: 502, code: "unknown_error", retryAfterMs: null });
+  });
+  it.each(["", "   ", "Wed, 21 Oct 2026 07:28:00 GMT"])("ignores Retry-After %j", async (value) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("{}", { status: 429, headers: { "Retry-After": value } }),
+      ),
+    );
+    const err = await apiFetch("/api/x").catch((e: unknown) => e);
+    expect(err).toMatchObject({ status: 429, retryAfterMs: null });
   });
   it("returns the response on success", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("ok")));
