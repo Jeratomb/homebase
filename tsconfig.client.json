@@ -6,5 +6,5 @@
     "types": ["vite/client"]
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "test/client/**/*.ts", "test/client/**/*.tsx"],
-  "exclude": ["src/worker.ts", "src/**/server/**", "src/modules/*/server/**"]
+  "exclude": ["src/worker.ts", "src/**/server/**", "src/modules/*/server/**", "src/modules/index.server.ts"]
 }

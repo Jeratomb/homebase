@@ -1,3 +1,6 @@
 import { createApp } from "@/core/server/app";
+import { serverModules } from "@/modules/index.server";
 
-export default { fetch: createApp().fetch } satisfies ExportedHandler<Env>;
+export default {
+  fetch: createApp({ modules: serverModules, resolveSession: async () => null }).fetch,
+} satisfies ExportedHandler<Env>;
