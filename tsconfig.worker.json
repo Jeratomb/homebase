@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": ["@cloudflare/vitest-plugin/types"]
+  },
+  "include": ["src/core/**/*.ts", "src/modules/**/*.ts", "src/worker.ts", "test/**/*.ts", "worker-configuration.d.ts"],
+  "exclude": ["src/**/*.tsx", "test/client/**", "test/lint/**", "test/config/**"]
+}

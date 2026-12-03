@@ -31,3 +31,4 @@ graphify-out/cache/
 # Git-Worktrees
 .worktrees/
 .superpowers/
+*.tsbuildinfo
