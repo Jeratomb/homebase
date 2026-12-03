@@ -12,6 +12,7 @@
     "test": "vitest run",
     "typecheck": "tsc -b",
     "lint": "eslint .",
+    "db:generate": "drizzle-kit generate",
     "cf-typegen": "wrangler types"
   },
   "dependencies": {

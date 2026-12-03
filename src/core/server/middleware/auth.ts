@@ -1,4 +1,5 @@
 import { createMiddleware } from "hono/factory";
+import { createScopedDb } from "@/core/db/scoped";
 import { ApiError } from "../errors";
 import type { AppEnv, PublicRoute, ResolveSession } from "../types";
 
@@ -13,6 +14,7 @@ export function auth(resolveSession: ResolveSession, publicRoutes: PublicRoute[]
     const session = await resolveSession(c);
     if (!session) throw new ApiError(401, "unauthorized");
     c.set("session", session);
+    c.set("db", createScopedDb(c.env.DB, session.householdId));
     await next();
   });
 }

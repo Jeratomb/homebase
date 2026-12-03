@@ -1,4 +1,5 @@
 import type { Context, Hono } from "hono";
+import type { ScopedDb } from "@/core/db/scoped";
 
 export type Session = {
   userId: string;
@@ -9,8 +10,7 @@ export type Session = {
 
 export type AppEnv = {
   Bindings: Env;
-  // `db` is typed as ScopedDb in Task 3.
-  Variables: { requestId: string; session: Session; db: unknown };
+  Variables: { requestId: string; session: Session; db: ScopedDb };
 };
 
 export type ResolveSession = (c: Context<AppEnv>) => Promise<Session | null>;

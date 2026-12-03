@@ -1,5 +1,7 @@
 import { env } from "cloudflare:workers";
 import type { Hono } from "hono";
+import { getDb } from "@/core/db/client";
+import { households } from "@/core/db/schema";
 import { createApp } from "@/core/server/app";
 import type { AppEnv, ServerModule, Session } from "@/core/server/types";
 
@@ -30,4 +32,10 @@ export function req(
   const body =
     init.body === undefined ? undefined : typeof init.body === "string" ? init.body : JSON.stringify(init.body);
   return Promise.resolve(app.request("http://localhost" + path, { method, headers, body }, env));
+}
+
+export async function seedHousehold(name = "Test Household"): Promise<string> {
+  const id = crypto.randomUUID();
+  await getDb(env.DB).insert(households).values({ id, name, createdAt: Date.now() });
+  return id;
 }
