@@ -13,7 +13,9 @@
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "db:generate": "drizzle-kit generate",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types",
+    "prepare": "git config core.hooksPath .githooks",
+    "check:config": "node scripts/check-config.mjs"
   },
   "dependencies": {
     "@hono/zod-validator": "0.9.1",

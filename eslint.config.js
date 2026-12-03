@@ -57,7 +57,7 @@ export default tseslint.config(
   },
   // Tests and tooling: non-type-checked recommended set (tests span 3 tsconfigs).
   {
-    files: ["test/**/*.{ts,tsx}", "*.{ts,js}", "eslint-rules/**/*.js"],
+    files: ["test/**/*.{ts,tsx}", "*.{ts,js}", "eslint-rules/**/*.js", "scripts/**/*.mjs"],
     extends: [...tseslint.configs.recommended],
   },
   {
@@ -67,7 +67,7 @@ export default tseslint.config(
   },
   // Security + architecture rules: every linted file.
   {
-    files: ["**/*.{ts,tsx,js}"],
+    files: ["**/*.{ts,tsx,js,mjs}"],
     rules: { "no-restricted-syntax": restrictedSyntax },
   },
   {

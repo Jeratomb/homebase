@@ -1,0 +1,4 @@
+# Standardregeln von gitleaks erweitern. .env.example und test/fixtures/** werden
+# bewusst NICHT pauschal ausgenommen: auch dort duerfen keine echten Secrets liegen.
+[extend]
+useDefault = true
