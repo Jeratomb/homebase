@@ -45,7 +45,7 @@ const rule = {
 
     /** @param {string} spec */
     function resolve(spec) {
-      if (spec.startsWith("@/")) return normalize(`src/${spec.slice(2)}`);
+      if (spec.startsWith("@/")) return normalize(path.posix.normalize(`src/${spec.slice(2)}`));
       if (spec.startsWith(".")) return normalize(path.relative(root, path.resolve(fileDir, spec)));
       return spec;
     }
@@ -73,14 +73,35 @@ const rule = {
     const fromSource = (node) => {
       if (node.source && typeof node.source.value === "string") check(node, node.source.value);
     };
+    /** @param {any} expr string literal or substitution-free template literal */
+    const literalValue = (expr) => {
+      if (expr?.type === "Literal" && typeof expr.value === "string") return expr.value;
+      if (expr?.type === "TemplateLiteral" && expr.expressions.length === 0) return expr.quasis[0]?.value.cooked ?? undefined;
+      return undefined;
+    };
+    // Inherent limit: checking is per file, so a re-export chain through an allowed
+    // file (or a computed specifier) is not visible. import.meta.glob is banned
+    // separately via no-restricted-syntax.
     return {
       ImportDeclaration: fromSource,
+      TSImportEqualsDeclaration(node) {
+        const ref = /** @type {any} */ (node).moduleReference;
+        if (ref.type === "TSExternalModuleReference") {
+          const v = literalValue(ref.expression);
+          if (v !== undefined) check(node, v);
+        }
+      },
+      CallExpression(node) {
+        if (node.callee.type === "Identifier" && node.callee.name === "require") {
+          const v = literalValue(node.arguments[0]);
+          if (v !== undefined) check(node, v);
+        }
+      },
       ExportNamedDeclaration: fromSource,
       ExportAllDeclaration: fromSource,
       ImportExpression(node) {
-        if (node.source.type === "Literal" && typeof node.source.value === "string") {
-          check(node, node.source.value);
-        }
+        const v = literalValue(node.source);
+        if (v !== undefined) check(node, v);
       },
     };
   },

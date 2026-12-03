@@ -38,6 +38,49 @@ tester.run("module-boundaries", rule, {
     { filename: f("test/fixtures/notes-module/server.ts"), code: 'import { a } from "@/core/db/client";' },
   ],
   invalid: [
+    // alias paths containing ".." must be normalized
+    {
+      filename: f("src/modules/shopping/server.ts"),
+      code: 'import { a } from "@/core/db/../db/client";',
+      errors: [{ messageId: "moduleImportsRawDb" }],
+    },
+    {
+      filename: f("src/core/client/api.ts"),
+      code: 'import { a } from "@/core/client/../db/scoped";',
+      errors: [{ messageId: "clientImportsServer" }],
+    },
+    {
+      filename: f("src/core/ui/X.tsx"),
+      code: 'import { a } from "@/core/ui/../server/app";',
+      errors: [{ messageId: "clientImportsServer" }],
+    },
+    {
+      filename: f("src/modules/shopping/server.ts"),
+      code: 'import { a } from "@/modules/shopping/../wishlist/server";',
+      errors: [{ messageId: "crossModuleImport" }],
+    },
+    // other import forms
+    {
+      filename: f("src/modules/shopping/server.ts"),
+      code: "const m = import(`@/core/db/client`);",
+      errors: [{ messageId: "moduleImportsRawDb" }],
+    },
+    {
+      filename: f("src/modules/shopping/server.ts"),
+      code: 'const m = require("@/core/db/client");',
+      errors: [{ messageId: "moduleImportsRawDb" }],
+    },
+    {
+      filename: f("src/modules/shopping/server.ts"),
+      code: 'import m = require("@/core/db/client");',
+      errors: [{ messageId: "moduleImportsRawDb" }],
+    },
+    // import type is flagged on purpose: layers stay decoupled even for types
+    {
+      filename: f("src/core/ui/X.tsx"),
+      code: 'import type { A } from "@/core/db/scoped";',
+      errors: [{ messageId: "clientImportsServer" }],
+    },
     // clientImportsServer, relative + alias + extension + export-from + dynamic import
     {
       filename: f("src/modules/shopping/client/List.tsx"),
