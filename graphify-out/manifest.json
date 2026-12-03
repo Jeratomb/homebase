@@ -1,0 +1,20 @@
+{
+  "docs/superpowers/specs/2026-12-03-security-design.md": {
+    "mtime": 1796307523.801689,
+    "seen": 1796307738.1537077,
+    "ast_hash": "b412b9844f8dbf49f043b9249e8d717d",
+    "semantic_hash": "b412b9844f8dbf49f043b9249e8d717d"
+  },
+  "docs/superpowers/specs/2026-12-03-sensoryfusion-design.md": {
+    "mtime": 1796307523.801889,
+    "seen": 1796307738.1537123,
+    "ast_hash": "c9f22b27bc0ad88f446d6765bdd3dae1",
+    "semantic_hash": "c9f22b27bc0ad88f446d6765bdd3dae1"
+  },
+  "docs/superpowers/specs/2026-12-03-tech-stack-design.md": {
+    "mtime": 1796307523.8034155,
+    "seen": 1796307738.1537144,
+    "ast_hash": "d778cd50897a59dd28cdda3c035e7042",
+    "semantic_hash": "d778cd50897a59dd28cdda3c035e7042"
+  }
+}

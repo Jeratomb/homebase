@@ -22,3 +22,8 @@ Thumbs.db
 
 # Logs
 *.log
+
+# graphify: lokale Hilfsdateien (enthalten lokale Pfade) und Cache
+graphify-out/.graphify_python
+graphify-out/.graphify_root
+graphify-out/cache/
