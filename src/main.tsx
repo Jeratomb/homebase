@@ -1,3 +1,5 @@
 import { createRoot } from "react-dom/client";
 
-createRoot(document.getElementById("root")!).render(<p>Homebase</p>);
+const root = document.getElementById("root");
+if (!root) throw new Error("Missing #root element");
+createRoot(root).render(<p>Homebase</p>);

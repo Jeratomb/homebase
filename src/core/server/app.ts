@@ -27,5 +27,7 @@ export function createApp(opts: {
 
   app.notFound(notFound);
   app.onError(onError);
+  // basePath() returns a cloned Hono (not built by our constructor call); the type is identical.
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
   return app;
 }

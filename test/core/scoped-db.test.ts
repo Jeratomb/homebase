@@ -26,7 +26,7 @@ describe("scoped db", () => {
   });
 
   it("insert ignores householdId passed at runtime", async () => {
-    const row = await createScopedDb(env.DB, A).insert(notes, { text: "x", householdId: B } as any);
+    const row = await createScopedDb(env.DB, A).insert(notes, { text: "x", householdId: B } as never);
     const stored = await getDb(env.DB).select().from(notes).where(eq(notes.id, row.id));
     expect(stored[0]?.householdId).toBe(A);
   });
@@ -82,7 +82,7 @@ describe("scoped db", () => {
   it("update cannot move a row to another household", async () => {
     const a = createScopedDb(env.DB, A);
     const row = await a.insert(notes, { text: "a" });
-    const updated = await a.update(notes, row.id, { text: "a2", householdId: B } as any);
+    const updated = await a.update(notes, row.id, { text: "a2", householdId: B } as never);
     expect(updated?.householdId).toBe(A);
     expect(updated?.text).toBe("a2");
     expect(await createScopedDb(env.DB, B).findById(notes, row.id)).toBeUndefined();

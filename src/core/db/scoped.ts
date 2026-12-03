@@ -18,7 +18,7 @@ export interface ScopedDb {
     id: string,
     values: Partial<Omit<T["$inferInsert"], Managed>>,
   ): Promise<T["$inferSelect"] | undefined>;
-  remove<T extends HouseholdTable>(table: T, id: string): Promise<boolean>;
+  remove(table: HouseholdTable, id: string): Promise<boolean>;
 }
 
 /** Defence in depth: drop managed keys even if a caller bypasses the types. */

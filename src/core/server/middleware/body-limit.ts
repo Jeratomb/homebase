@@ -1,5 +1,4 @@
 import { bodyLimit } from "hono/body-limit";
-import type { AppEnv } from "../types";
 
 export const MAX_BODY_BYTES = 100 * 1024;
 
