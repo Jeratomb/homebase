@@ -1,0 +1,35 @@
+import { zValidator } from "@hono/zod-validator";
+import type { MiddlewareHandler } from "hono";
+import type { z } from "zod";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Validates the JSON body. Failure -> 400 `{ error: "validation_error", fields }`
+ * (dotted paths only, never values). Unknown keys are stripped by Zod's default.
+ */
+export function jsonBody<S extends z.ZodType>(schema: S): MiddlewareHandler {
+  const validator = zValidator("json", schema, (result, c) => {
+    if (!result.success) {
+      const fields = [...new Set(result.error.issues.map((i) => i.path.map(String).join(".")))];
+      return c.json({ error: "validation_error", fields }, 400);
+    }
+  });
+  return async (c, next) => {
+    // Malformed JSON must be a clean 400, not a thrown HTTPException.
+    try {
+      await c.req.raw.clone().json();
+    } catch {
+      return c.json({ error: "validation_error", fields: [] as string[] }, 400);
+    }
+    return (validator as MiddlewareHandler)(c, next);
+  };
+}
+
+/** `:id` must be a UUID; otherwise 404 so ids cannot be probed. */
+export function idParam(): MiddlewareHandler {
+  return async (c, next) => {
+    if (!UUID.test(c.req.param("id") ?? "")) return c.json({ error: "not_found" }, 404);
+    await next();
+  };
+}
