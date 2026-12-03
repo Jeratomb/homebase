@@ -1,6 +1,8 @@
 import type { ErrorHandler, NotFoundHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 import { ZodError } from "zod";
+import { log } from "../log";
 import type { AppEnv } from "./types";
 
 export class ApiError extends Error {
@@ -22,8 +24,8 @@ export const onError: ErrorHandler<AppEnv> = (err, c) => {
     return c.json({ error: codes[err.status] ?? "bad_request" }, err.status);
   }
   const requestId = c.get("requestId");
-  // Never log err.message: it may contain user data. Replaced by log() in Task 7.
-  console.error(JSON.stringify({ level: "error", requestId, err: err.name }));
+  // Never log err.message/stack: they may contain user data. log() whitelists fields.
+  log("error", "unhandled_error", { requestId, route: routePath(c), method: c.req.method, errorName: err.name });
   return c.json({ error: "internal_error", requestId }, 500);
 };
 
