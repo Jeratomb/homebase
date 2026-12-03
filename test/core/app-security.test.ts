@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/core/server/errors";
 import type { AppEnv, ServerModule } from "@/core/server/types";
@@ -56,7 +57,14 @@ describe("secured app factory", () => {
   });
 
   it("sets security headers", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const boom = moduleWith((r) =>
+      r.get("/boom", () => {
+        throw new Error("x");
+      }),
+    );
     const responses = [
+      await req(testApp({ session, modules: [boom] }), "GET", "/api/t/boom"),
       await req(testApp(), "GET", "/api/health"),
       await req(testApp(), "GET", "/api/anything"),
       await req(testApp({ session }), "GET", "/api/nope"),
@@ -82,13 +90,36 @@ describe("secured app factory", () => {
 
   it("request id header", async () => {
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const boom = moduleWith((r) =>
+      r.get("/boom", () => {
+        throw new Error("x");
+      }),
+    );
     for (const res of [
+      await req(testApp({ session, modules: [boom] }), "GET", "/api/t/boom"),
       await req(testApp(), "GET", "/api/health"),
       await req(testApp(), "GET", "/api/anything"),
       await req(testApp({ session }), "GET", "/api/nope"),
     ]) {
       expect(res.headers.get("X-Request-Id")).toMatch(uuid);
     }
+  });
+
+  it("request id on raw Response", async () => {
+    const app = testApp({ session, modules: [moduleWith((r) => r.get("/raw", () => new Response("hi")))] });
+    const res = await req(app, "GET", "/api/t/raw");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Request-Id")).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("rejects POST without Origin when APP_ORIGIN is unset", async () => {
+    const res = await testApp({ session }).request(
+      "http://localhost/api/health",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+      { ...env, APP_ORIGIN: undefined },
+    );
+    expect(res.status).toBe(403);
   });
 
   it("masks internal errors", async () => {

@@ -5,8 +5,11 @@ import type { AppEnv } from "../types";
 const STATE_CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 export const originCheck = createMiddleware<AppEnv>(async (c, next) => {
-  if (STATE_CHANGING.has(c.req.method) && c.req.header("Origin") !== c.env.APP_ORIGIN) {
-    throw new ApiError(403, "forbidden_origin");
+  if (STATE_CHANGING.has(c.req.method)) {
+    const origin = c.req.header("Origin");
+    const expected = c.env.APP_ORIGIN;
+    // Fail closed: a missing Origin or an unconfigured APP_ORIGIN never passes.
+    if (!origin || !expected || origin !== expected) throw new ApiError(403, "forbidden_origin");
   }
   await next();
 });
