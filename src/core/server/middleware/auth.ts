@@ -10,7 +10,9 @@ export function auth(resolveSession: ResolveSession, publicRoutes: PublicRoute[]
   const allowed = new Set([...BUILTIN_PUBLIC, ...publicRoutes].map((r) => `${r.method} ${r.path}`));
   return createMiddleware<AppEnv>(async (c, next) => {
     const path = c.req.path.replace(/^\/api/, "");
-    if (allowed.has(`${c.req.method} ${path}`)) return next();
+    // Hono serves HEAD with the GET handler, so HEAD must match GET public routes.
+    const method = c.req.method === "HEAD" ? "GET" : c.req.method;
+    if (allowed.has(`${method} ${path}`)) return next();
     const session = await resolveSession(c);
     if (!session) throw new ApiError(401, "unauthorized");
     c.set("session", session);

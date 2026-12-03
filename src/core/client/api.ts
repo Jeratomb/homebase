@@ -37,7 +37,14 @@ async function readErrorCode(res: Response): Promise<string> {
 }
 
 export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
-  const res = await fetch(path, { ...init, credentials: "same-origin" });
+  let headers = init?.headers;
+  if (typeof init?.body === "string") {
+    const h = new Headers(headers);
+    // The API only accepts application/json; fetch would default a string body to text/plain.
+    if (!h.has("Content-Type")) h.set("Content-Type", "application/json");
+    headers = h;
+  }
+  const res = await fetch(path, { ...init, ...(headers ? { headers } : {}), credentials: "same-origin" });
   if (!res.ok) {
     throw new ApiError(
       res.status,

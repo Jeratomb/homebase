@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { log, type LogFields } from "@/core/log";
 import { req, testApp, testSession } from "../helpers";
 import { Hono } from "hono";
-import type { AppEnv } from "@/core/server/types";
+import type { ModuleEnv } from "@/core/server/types";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -51,7 +51,7 @@ describe("log", () => {
 describe("onError logging", () => {
   it("logs unhandled_error with whitelisted fields only", async () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const routes = new Hono<AppEnv>();
+    const routes = new Hono<ModuleEnv>();
     routes.get("/boom/:id", () => {
       throw new Error("secret detail");
     });

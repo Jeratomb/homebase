@@ -20,7 +20,7 @@ const SERVER_TARGET = [
 ];
 const MODULE_OWNER = /^src\/modules\/([^/]+)(?:\/|$)/;
 const MODULE_INDEX = /^src\/modules\/index\.(?:server|client)$/;
-const RAW_DB = [/^src\/core\/db\/client$/, /^drizzle-orm\/d1$/];
+const RAW_DB = [/^src\/core\/db\/client$/, /^drizzle-orm\/(?:d1|sqlite-proxy|libsql)(?:\/|$)/];
 
 /** @type {import("eslint").Rule.RuleModule} */
 const rule = {

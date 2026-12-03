@@ -6,7 +6,7 @@ import type { AppEnv } from "./types";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Validates the JSON body. Failure -> 400 `{ error: "validation_error", fields }`
+ * Validates the JSON body. Wrong Content-Type -> 415 `{ error: "unsupported_media_type" }`. Failure -> 400 `{ error: "validation_error", fields }`
  * (dotted paths only, never values). Unknown keys are stripped by Zod's default.
  */
 export function jsonBody<S extends z.ZodType>(
@@ -19,6 +19,10 @@ export function jsonBody<S extends z.ZodType>(
     }
   });
   return async (c, next) => {
+    // The validator treats any other Content-Type as an empty body, which would turn a
+    // mistyped request into a silent no-op. Reject it explicitly.
+    const type = c.req.header("Content-Type")?.split(";")[0]?.trim().toLowerCase();
+    if (type !== "application/json") return c.json({ error: "unsupported_media_type" }, 415);
     // Malformed JSON must be a clean 400, not a thrown HTTPException.
     try {
       await c.req.raw.clone().json();
@@ -32,6 +36,10 @@ export function jsonBody<S extends z.ZodType>(
 /** `:id` must be a UUID; otherwise 404 so ids cannot be probed. */
 export function idParam(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
+    // The validator treats any other Content-Type as an empty body, which would turn a
+    // mistyped request into a silent no-op. Reject it explicitly.
+    const type = c.req.header("Content-Type")?.split(";")[0]?.trim().toLowerCase();
+    if (type !== "application/json") return c.json({ error: "unsupported_media_type" }, 415);
     if (!UUID.test(c.req.param("id") ?? "")) return c.json({ error: "not_found" }, 404);
     await next();
   };

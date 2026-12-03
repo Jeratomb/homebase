@@ -2,13 +2,13 @@ import { Hono } from "hono";
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/core/server/errors";
-import type { AppEnv, ServerModule } from "@/core/server/types";
+import type { ModuleEnv, ServerModule } from "@/core/server/types";
 import { req, testApp, testSession } from "../helpers";
 
 const session = testSession();
 
-function moduleWith(setup: (r: Hono<AppEnv>) => void): ServerModule {
-  const routes = new Hono<AppEnv>();
+function moduleWith(setup: (r: Hono<ModuleEnv>) => void): ServerModule {
+  const routes = new Hono<ModuleEnv>();
   setup(routes);
   return { id: "t", routes };
 }

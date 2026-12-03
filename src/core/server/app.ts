@@ -8,11 +8,21 @@ import { requestId } from "./middleware/request-id";
 import { securityHeaders } from "./middleware/security-headers";
 import type { AppEnv, PublicRoute, ResolveSession, ServerModule } from "./types";
 
+const MODULE_ID = /^[a-z][a-z0-9-]*$/;
+const RESERVED_IDS = new Set(["health", "auth", "households"]);
+
 export function createApp(opts: {
   modules: ServerModule[];
   resolveSession: ResolveSession;
   publicRoutes?: PublicRoute[];
 }): Hono<AppEnv> {
+  const seen = new Set<string>();
+  for (const m of opts.modules) {
+    if (!MODULE_ID.test(m.id)) throw new Error(`invalid module id: ${JSON.stringify(m.id)}`);
+    if (RESERVED_IDS.has(m.id)) throw new Error(`reserved module id: ${m.id}`);
+    if (seen.has(m.id)) throw new Error(`duplicate module id: ${m.id}`);
+    seen.add(m.id);
+  }
   const app = new Hono<AppEnv>().basePath("/api");
 
   app.use(requestId);

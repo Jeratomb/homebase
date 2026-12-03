@@ -59,3 +59,14 @@ describe("BottomNav", () => {
     expect(await screen.findByText("Seite nicht gefunden.")).toBeTruthy();
   });
 });
+
+describe("createAppRouter registration", () => {
+  it("throws on duplicate module ids", () => {
+    const dup = { ...mod("a", 2), path: "/other" as const };
+    expect(() => createAppRouter([mod("a", 1), dup])).toThrow(/duplicate module id/);
+  });
+  it("throws on duplicate module paths", () => {
+    const dup = { ...mod("b", 2), path: "/a" as const };
+    expect(() => createAppRouter([mod("a", 1), dup])).toThrow(/duplicate module path/);
+  });
+});

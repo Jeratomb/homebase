@@ -58,3 +58,31 @@ describe("evasions", () => {
     expect(messages).toHaveLength(0);
   });
 });
+
+describe("module DB isolation (security register H-01)", () => {
+  const bad: [string, string][] = [
+    ["c.env.DB.prepare", 'export const f = (c: any) => c.env.DB.prepare("select 1").all();'],
+    ['c.env["DB"]', 'export const f = (c: any) => c.env["DB"];'],
+    ["destructured DB", "export const f = (c: any) => { const { DB } = c.env; return DB; };"],
+    ["destructured DB with alias", "export const f = (c: any) => { const { DB: d } = c.env; return d; };"],
+    ["destructured DB parameter", "export const f = ({ DB }: any) => DB;"],
+    ["cloudflare:workers import", 'import { env } from "cloudflare:workers"; export const e = env;'],
+  ];
+  for (const [name, code] of bad) {
+    it(`flags ${name} in module code`, async () => {
+      const messages = await lintText(code);
+      const m = messages.find((x) => x.ruleId === "no-restricted-syntax");
+      expect(m?.message).toContain("H-01");
+    });
+  }
+
+  it("does not restrict core code", async () => {
+    const messages = await lintText("export const f = (c: any) => c.env.DB;", "test/lint/fixtures/src/core/server/x.ts");
+    expect(messages.filter((m) => m.ruleId === "no-restricted-syntax")).toHaveLength(0);
+  });
+
+  it("still applies the global rules in module code", async () => {
+    const messages = await lintText('import { sql } from "drizzle-orm"; sql.raw("x");');
+    expect(messages.some((m) => m.message.includes("I-01"))).toBe(true);
+  });
+});

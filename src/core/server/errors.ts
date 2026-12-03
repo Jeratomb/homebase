@@ -7,7 +7,7 @@ import type { AppEnv } from "./types";
 
 export class ApiError extends Error {
   constructor(
-    readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 429,
+    readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429,
     readonly code: string,
   ) {
     super(code);
@@ -20,7 +20,7 @@ export const onError: ErrorHandler<AppEnv> = (err, c) => {
   if (err instanceof ZodError) return c.json({ error: "validation_error" }, 400);
   if (err instanceof HTTPException && err.status < 500) {
     // Never expose err.message.
-    const codes: Record<number, string> = { 400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 413: "payload_too_large" };
+    const codes: Record<number, string> = { 400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 413: "payload_too_large", 415: "unsupported_media_type" };
     return c.json({ error: codes[err.status] ?? "bad_request" }, err.status);
   }
   const requestId = c.get("requestId");

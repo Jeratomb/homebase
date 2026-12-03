@@ -31,6 +31,17 @@ const restrictedSyntax = [
   },
 ];
 
+const MODULE_DB =
+  "Modules must not touch the raw D1 binding (security register H-01): use c.get(\"db\") (ScopedDb), which always filters by household.";
+const moduleRestrictedSyntax = [
+  ...restrictedSyntax,
+  { selector: "MemberExpression[property.name='DB']", message: MODULE_DB },
+  { selector: "MemberExpression[property.value='DB']", message: MODULE_DB },
+  { selector: "ObjectPattern > Property[key.name='DB']", message: MODULE_DB },
+  { selector: "ObjectPattern > Property[key.value='DB']", message: MODULE_DB },
+  { selector: "ImportDeclaration[source.value='cloudflare:workers']", message: MODULE_DB },
+];
+
 export default tseslint.config(
   {
     ignores: [
@@ -69,6 +80,11 @@ export default tseslint.config(
   {
     files: ["**/*.{ts,tsx,js,mjs}"],
     rules: { "no-restricted-syntax": restrictedSyntax },
+  },
+  // Modules: same rules plus no raw DB binding (a later config replaces the rule, so it repeats the base list).
+  {
+    files: ["**/src/modules/**/*.{ts,tsx}"],
+    rules: { "no-restricted-syntax": moduleRestrictedSyntax },
   },
   {
     files: ["src/**/*.{ts,tsx}"],

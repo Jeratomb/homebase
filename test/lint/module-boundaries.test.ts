@@ -34,6 +34,7 @@ tester.run("module-boundaries", rule, {
     { filename: f("src/modules/shopping/schema.ts"), code: 'import { eq, sql } from "drizzle-orm";' },
     { filename: f("src/modules/shopping/schema.ts"), code: 'import { householdTable } from "@/core/db/household-table";' },
     { filename: f("src/modules/shopping/server.ts"), code: 'import type { ScopedDb } from "@/core/db/scoped";' },
+    { filename: f("src/modules/shopping/schema.ts"), code: 'import { text } from "drizzle-orm/sqlite-core";' },
     // test code is not this rule's business (config excludes it), but non-src files are ignored
     { filename: f("test/fixtures/notes-module/server.ts"), code: 'import { a } from "@/core/db/client";' },
   ],
@@ -155,5 +156,12 @@ tester.run("module-boundaries", rule, {
       code: 'import { drizzle } from "drizzle-orm/d1";',
       errors: [{ messageId: "moduleImportsRawDb" }],
     },
+    ...["drizzle-orm/d1/driver", "drizzle-orm/sqlite-proxy", "drizzle-orm/libsql", "drizzle-orm/libsql/driver"].map(
+      (spec) => ({
+        filename: f("src/modules/shopping/server.ts"),
+        code: `import { drizzle } from "${spec}";`,
+        errors: [{ messageId: "moduleImportsRawDb" as const }],
+      }),
+    ),
   ],
 });

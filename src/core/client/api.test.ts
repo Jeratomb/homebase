@@ -27,6 +27,32 @@ describe("queryRetry", () => {
   });
 });
 
+describe("apiFetch Content-Type", () => {
+  function stub() {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+  const contentTypeOf = (m: ReturnType<typeof stub>) =>
+    new Headers((m.mock.calls[0] as [string, RequestInit])[1].headers).get("Content-Type");
+
+  it("sets application/json for a string body", async () => {
+    const m = stub();
+    await apiFetch("/api/x", { method: "PATCH", body: JSON.stringify({ a: 1 }) });
+    expect(contentTypeOf(m)).toBe("application/json");
+  });
+  it("keeps a caller-set Content-Type", async () => {
+    const m = stub();
+    await apiFetch("/api/x", { method: "POST", body: "a", headers: { "content-type": "text/plain" } });
+    expect(contentTypeOf(m)).toBe("text/plain");
+  });
+  it("sets no Content-Type without a body", async () => {
+    const m = stub();
+    await apiFetch("/api/x");
+    expect(contentTypeOf(m)).toBeNull();
+  });
+});
+
 describe("queryRetryDelay", () => {
   it("honours Retry-After", () => {
     expect(queryRetryDelay(0, new ApiError(429, "rate_limited", 30000))).toBe(30000);

@@ -1,11 +1,11 @@
 import { Hono } from "hono";
-import type { AppEnv, ServerModule } from "@/core/server/types";
+import type { ModuleEnv, ServerModule } from "@/core/server/types";
 import { idParam, jsonBody } from "@/core/server/validate";
 import { createNoteSchema, updateNoteSchema } from "./contracts";
 import { notes } from "./schema";
 
 /** Reference pattern for every module: only c.get("db") and c.get("session"). */
-const routes = new Hono<AppEnv>();
+const routes = new Hono<ModuleEnv>();
 
 routes.get("/", async (c) => c.json(await c.get("db").findMany(notes)));
 

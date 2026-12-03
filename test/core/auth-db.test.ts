@@ -2,12 +2,12 @@ import { Hono } from "hono";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { createApp } from "@/core/server/app";
-import type { AppEnv } from "@/core/server/types";
+import type { ModuleEnv } from "@/core/server/types";
 import { notes } from "../fixtures/notes-module/schema";
 import { req, seedHousehold, testSession } from "../helpers";
 
 function build(session: ReturnType<typeof testSession> | null) {
-  const routes = new Hono<AppEnv>();
+  const routes = new Hono<ModuleEnv>();
   routes.get("/scope", (c) => c.json({ householdId: c.get("db").householdId }));
   routes.post("/note", async (c) => c.json(await c.get("db").insert(notes, { text: "n" })));
   routes.get("/pub", (c) => c.json({ hasDb: c.get("db") !== undefined }));

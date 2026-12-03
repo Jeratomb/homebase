@@ -1,10 +1,30 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "jsx": "react-jsx",
-    "types": ["vite/client"]
+    "types": [
+      "vite/client"
+    ]
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "test/client/**/*.ts", "test/client/**/*.tsx"],
-  "exclude": ["src/worker.ts", "src/**/server/**", "src/core/db/**", "src/modules/*/server/**", "src/modules/index.server.ts"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "test/fixtures/layout-module/**/*.ts"
+  ],
+  "exclude": [
+    "src/worker.ts",
+    "src/modules/index.server.ts",
+    "src/modules/*/server.ts",
+    "src/modules/*/schema.ts",
+    "src/core/server/**",
+    "src/core/db/**",
+    "src/core/storage/**",
+    "test/fixtures/layout-module/server.ts",
+    "test/fixtures/layout-module/schema.ts"
+  ]
 }

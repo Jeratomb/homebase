@@ -24,9 +24,11 @@ export function req(
   app: Hono<AppEnv>,
   method: string,
   path: string,
-  init: { body?: unknown; origin?: string | null } = {},
+  init: { body?: unknown; origin?: string | null; contentType?: string | null } = {},
 ): Promise<Response> {
-  const headers = new Headers({ "Content-Type": "application/json" });
+  const headers = new Headers();
+  const contentType = init.contentType === undefined ? "application/json" : init.contentType;
+  if (contentType !== null) headers.set("Content-Type", contentType);
   const origin = init.origin === undefined ? "http://localhost:5173" : init.origin;
   if (origin !== null) headers.set("Origin", origin);
   const body =

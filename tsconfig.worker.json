@@ -1,9 +1,30 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2023"],
-    "types": ["@cloudflare/vitest-plugin/types"]
+    "lib": [
+      "ES2023"
+    ],
+    "types": [
+      "@cloudflare/vitest-plugin/types"
+    ]
   },
-  "include": ["src/core/**/*.ts", "src/modules/**/*.ts", "src/worker.ts", "test/**/*.ts", "worker-configuration.d.ts"],
-  "exclude": ["src/**/*.tsx", "src/core/client/**", "src/core/ui/**", "src/modules/index.client.ts", "src/test-setup.ts", "test/client/**", "test/lint/**", "test/config/**"]
+  "include": [
+    "src/core/**/*.ts",
+    "src/modules/**/*.ts",
+    "src/worker.ts",
+    "test/**/*.ts",
+    "worker-configuration.d.ts"
+  ],
+  "exclude": [
+    "src/**/*.tsx",
+    "src/modules/*/client/**",
+    "src/core/client/**",
+    "src/core/ui/**",
+    "src/modules/index.client.ts",
+    "src/test-setup.ts",
+    "test/fixtures/layout-module/client/**",
+    "test/client/**",
+    "test/lint/**",
+    "test/config/**"
+  ]
 }

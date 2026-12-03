@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import type { AppEnv, ServerModule } from "@/core/server/types";
+import type { ModuleEnv, ServerModule } from "@/core/server/types";
 import { jsonBody } from "@/core/server/validate";
 import { createNoteSchema, updateNoteSchema } from "../fixtures/notes-module/contracts";
 import { notesModule } from "../fixtures/notes-module/server";
@@ -16,6 +16,24 @@ async function setup() {
   const appB = testApp({ session: sB, modules: [notesModule] });
   return { a, b, appA, appB };
 }
+
+describe("module registration", () => {
+  const mk = (id: string): ServerModule => ({ id, routes: new Hono<ModuleEnv>() });
+  const create = (...ids: string[]) => testApp({ modules: ids.map(mk) });
+
+  it.each(["health", "auth", "households"])("rejects reserved id %s", (id) => {
+    expect(() => create(id)).toThrow(/reserved/);
+  });
+  it.each(["a/b", "Notes", "1x", "", "a_b", "a b", "a.b"])("rejects invalid id %j", (id) => {
+    expect(() => create(id)).toThrow(/invalid/);
+  });
+  it("rejects duplicate ids", () => {
+    expect(() => create("notes", "notes")).toThrow(/duplicate/);
+  });
+  it("accepts valid ids", () => {
+    expect(() => create("notes", "shopping-list", "a1")).not.toThrow();
+  });
+});
 
 describe("module system", () => {
   it("module is mounted under /api/<id>", async () => {
@@ -79,6 +97,32 @@ describe("module system", () => {
     expect(await res.json()).toMatchObject({ error: "validation_error" });
   });
 
+  it("wrong Content-Type returns 415 and does not change the row", async () => {
+    const { appA } = await setup();
+    const c = (await (await req(appA, "POST", "/api/notes", { body: { text: "orig" } })).json()) as { id: string };
+    const p = `/api/notes/${c.id}`;
+    const res = await req(appA, "PATCH", p, { body: { text: "changed" }, contentType: "text/plain" });
+    expect(res.status).toBe(415);
+    expect(await res.json()).toEqual({ error: "unsupported_media_type" });
+    expect(((await (await req(appA, "GET", p)).json()) as { text: string }).text).toBe("orig");
+  });
+
+  it("missing Content-Type returns 415", async () => {
+    const { appA } = await setup();
+    const res = await req(appA, "POST", "/api/notes", { body: { text: "x" }, contentType: null });
+    expect(res.status).toBe(415);
+    expect(await res.json()).toEqual({ error: "unsupported_media_type" });
+  });
+
+  it("application/json with parameters is accepted", async () => {
+    const { appA } = await setup();
+    const res = await req(appA, "POST", "/api/notes", {
+      body: { text: "x" },
+      contentType: "Application/JSON; charset=utf-8",
+    });
+    expect(res.status).toBe(201);
+  });
+
   it("non-uuid id returns 404", async () => {
     const { appA } = await setup();
     const res = await req(appA, "GET", "/api/notes/123");
@@ -96,7 +140,7 @@ describe("module system", () => {
   });
 
   it("HTTPException maps to its status with a generic body", async () => {
-    const routes = new Hono<AppEnv>();
+    const routes = new Hono<ModuleEnv>();
     routes.get("/boom", () => {
       throw new HTTPException(400, { message: "leaky detail" });
     });
@@ -109,8 +153,18 @@ describe("module system", () => {
     expect(text).not.toContain("leaky");
   });
 
+  it("module env hides the raw DB binding (compile-time guard, H-01)", () => {
+    const r = new Hono<ModuleEnv>();
+    r.get("/", (c) => {
+      // @ts-expect-error DB is not part of the module bindings
+      void c.env.DB;
+      return c.body(null, 204);
+    });
+    expectTypeOf<ModuleEnv["Bindings"]>().not.toHaveProperty("DB");
+  });
+
   it("validated body is typed from the schema (compile-time guard)", () => {
-    const r = new Hono<AppEnv>();
+    const r = new Hono<ModuleEnv>();
     r.post("/", jsonBody(createNoteSchema), (c) => {
       expectTypeOf(c.req.valid("json")).toEqualTypeOf<{ text: string }>();
       return c.body(null, 204);
