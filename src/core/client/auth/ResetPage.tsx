@@ -45,6 +45,7 @@ export function ResetPage() {
       {done ? (
         <>
           <Muted>{s.done}</Muted>
+          <Muted>{s.checkDevices}</Muted>
           <Link to="/login" className={linkButton}>
             {s.toLogin}
           </Link>

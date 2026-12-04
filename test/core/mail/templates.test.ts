@@ -49,4 +49,10 @@ describe("mailTemplates", () => {
     }
     expect(all.noticeLogin.text).toMatch(/Passwort zurücksetzen/);
   });
+
+  it("reset notice points out that passkeys stay and should be checked", () => {
+    expect(all.noticeReset.text).toMatch(/Passkeys bleiben/);
+    expect(all.noticeReset.text).toMatch(/„Sicherheit“/);
+    expect(all.noticeLogin.text).not.toMatch(/Passkeys bleiben/);
+  });
 });

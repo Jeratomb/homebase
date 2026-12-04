@@ -65,6 +65,7 @@ export const strings = {
     submit: "Passwort speichern",
     invalid: "Der Link ist ungültig oder abgelaufen. Bitte fordere einen neuen an.",
     done: "Dein Passwort wurde gespeichert. Du kannst dich jetzt anmelden.",
+    checkDevices: "Deine Passkeys bleiben bestehen. Prüfe nach der Anmeldung unter „Sicherheit“, ob alle Passkeys und Geräte zu dir gehören.",
     newLink: "Neuen Link anfordern",
     toLogin: "Zur Anmeldung",
   },

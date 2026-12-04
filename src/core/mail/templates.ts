@@ -86,6 +86,13 @@ export const mailTemplates = {
       `${NOTICE_WHAT[kind]}.`,
       `Gerät: ${deviceLabel}`,
       "",
+      ...(kind === "password_reset"
+        ? [
+            "Deine Passkeys bleiben beim Zurücksetzen bestehen. Prüfe in Homebase unter „Sicherheit“,",
+            "ob alle Passkeys und angemeldeten Geräte zu dir gehören, und entferne unbekannte.",
+            "",
+          ]
+        : []),
       "Warst du das nicht? Dann setze sofort dein Passwort zurück (Passwort zurücksetzen auf der Anmeldeseite)",
       "und prüfe die Geräte in den Sicherheitseinstellungen von Homebase.",
       "",

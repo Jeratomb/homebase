@@ -213,5 +213,7 @@ describe("reset page", () => {
     });
     const body = JSON.parse((calls(f, "POST /api/auth/password/reset")[0]?.[1] as RequestInit).body as string) as unknown;
     expect(body).toEqual({ token: "abc123", password: "a long enough password" });
+    expect(await screen.findByText(strings.reset.done)).toBeTruthy();
+    expect(screen.getByText(strings.reset.checkDevices)).toBeTruthy();
   });
 });
