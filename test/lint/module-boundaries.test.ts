@@ -35,6 +35,9 @@ tester.run("module-boundaries", rule, {
     { filename: f("src/modules/shopping/schema.ts"), code: 'import { householdTable } from "@/core/db/household-table";' },
     { filename: f("src/modules/shopping/server.ts"), code: 'import type { ScopedDb } from "@/core/db/scoped";' },
     { filename: f("src/modules/shopping/schema.ts"), code: 'import { text } from "drizzle-orm/sqlite-core";' },
+    // importsAuthCore: server-side core may use auth and mail
+    { filename: f("src/core/server/app.ts"), code: 'import { a } from "@/core/auth/session";' },
+    { filename: f("src/core/auth/routes.ts"), code: 'import { a } from "@/core/mail/mailer";' },
     // test code is not this rule's business (config excludes it), but non-src files are ignored
     { filename: f("test/fixtures/notes-module/server.ts"), code: 'import { a } from "@/core/db/client";' },
   ],
@@ -134,6 +137,32 @@ tester.run("module-boundaries", rule, {
       filename: f("src/modules/shopping/client/List.tsx"),
       code: 'import { a } from "../../wishlist/contracts";',
       errors: [{ messageId: "crossModuleImport" }],
+    },
+    // importsAuthCore (security register H-01)
+    {
+      filename: f("src/modules/shopping/server.ts"),
+      code: 'import { a } from "@/core/auth/session";',
+      errors: [{ messageId: "importsAuthCore" }],
+    },
+    {
+      filename: f("src/modules/shopping/client/List.tsx"),
+      code: 'import { a } from "@/core/mail/mailer";',
+      errors: [{ messageId: "importsAuthCore" }],
+    },
+    {
+      filename: f("src/core/client/api.ts"),
+      code: 'import { a } from "@/core/auth/session";',
+      errors: [{ messageId: "importsAuthCore" }],
+    },
+    {
+      filename: f("src/core/client/auth/LoginPage.tsx"),
+      code: 'import { a } from "../../auth/password";',
+      errors: [{ messageId: "importsAuthCore" }],
+    },
+    {
+      filename: f("src/core/ui/X.tsx"),
+      code: 'import { a } from "@/core/mail";',
+      errors: [{ messageId: "importsAuthCore" }],
     },
     // moduleImportsRawDb
     {

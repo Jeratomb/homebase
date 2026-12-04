@@ -18,6 +18,8 @@ const SERVER_TARGET = [
   /^src\/modules\/[^/]+\/schema$/,
   /^src\/modules\/[^/]+\/server(?:\/|$)/,
 ];
+// Account tables and mail are server-core internals (security register H-01).
+const AUTH_TARGET = [/^src\/core\/auth(?:\/|$)/, /^src\/core\/mail(?:\/|$)/];
 const MODULE_OWNER = /^src\/modules\/([^/]+)(?:\/|$)/;
 const MODULE_INDEX = /^src\/modules\/index\.(?:server|client)$/;
 const RAW_DB = [/^src\/core\/db\/client$/, /^drizzle-orm\/(?:d1|sqlite-proxy|libsql)(?:\/|$)/];
@@ -32,6 +34,7 @@ const rule = {
       clientImportsServer: "Client/UI code must not import server, DB or storage code ({{target}}).",
       coreImportsModule: "Core must not depend on feature modules ({{target}}).",
       crossModuleImport: "Modules must not import other modules ({{target}}); go through core contracts.",
+      importsAuthCore: "Modules and client code must not import core auth/mail ({{target}}); account data is not household-scoped (security register H-01).",
       moduleImportsRawDb: "Modules must use the scoped DB (c.get(\"db\")), not the raw DB client ({{target}}).",
     },
   },
@@ -55,7 +58,9 @@ const rule = {
       const target = resolve(spec);
       /** @type {string | undefined} */
       let messageId;
-      if (CLIENT_FILE.some((r) => r.test(file)) && SERVER_TARGET.some((r) => r.test(target))) {
+      if ((owner !== undefined || CLIENT_FILE.some((r) => r.test(file))) && AUTH_TARGET.some((r) => r.test(target))) {
+        messageId = "importsAuthCore";
+      } else if (CLIENT_FILE.some((r) => r.test(file)) && SERVER_TARGET.some((r) => r.test(target))) {
         messageId = "clientImportsServer";
       } else if (file.startsWith("src/core/") && target.startsWith("src/modules")) {
         messageId = "coreImportsModule";

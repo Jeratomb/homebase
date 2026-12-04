@@ -17,5 +17,16 @@
       "migrations_dir": "migrations"
     }
   ],
-  "vars": { "APP_ORIGIN": "http://localhost:5173" }
+  "compatibility_flags": ["nodejs_compat"],
+  "ratelimits": [
+    { "name": "RL_ANON", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+    { "name": "RL_SESSION", "namespace_id": "1002", "simple": { "limit": 300, "period": 60 } },
+    { "name": "RL_LOGIN", "namespace_id": "1003", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "triggers": { "crons": ["17 3 * * *"] },
+  "vars": {
+    "APP_ORIGIN": "http://localhost:5173",
+    // Cloudflare public test site key (always passes); replaced in the deploy plan.
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
+  }
 }

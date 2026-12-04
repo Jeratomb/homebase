@@ -12,6 +12,7 @@
     "src/core/**/*.ts",
     "src/modules/**/*.ts",
     "src/worker.ts",
+    "src/env.d.ts",
     "test/**/*.ts",
     "worker-configuration.d.ts"
   ],

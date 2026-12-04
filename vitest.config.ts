@@ -19,7 +19,13 @@ export default defineConfig({
             ];
             return {
               wrangler: { configPath: "./wrangler.jsonc" },
-              miniflare: { bindings: { TEST_MIGRATIONS: migrations } },
+              miniflare: { bindings: {
+                  TEST_MIGRATIONS: migrations,
+                  // Obviously fake test values; never real secrets.
+                  PASSWORD_PEPPER: "test-pepper-not-a-secret",
+                  // Cloudflare public Turnstile test secret (always passes).
+                  TURNSTILE_SECRET: "1x0000000000000000000000000000000AA",
+                } },
             };
           }),
         ],

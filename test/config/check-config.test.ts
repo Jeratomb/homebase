@@ -9,11 +9,17 @@ const jsonc = parseJsonc as (text: string) => unknown;
 const wrangler = `{
   // comment
   "preview_urls": false, /* block */
+  "compatibility_flags": ["nodejs_compat"],
+  "ratelimits": [
+    { "name": "RL_ANON", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+    { "name": "RL_SESSION", "namespace_id": "1002", "simple": { "limit": 300, "period": 60 } },
+    { "name": "RL_LOGIN", "namespace_id": "1003", "simple": { "limit": 5, "period": 60 } }
+  ],
   "assets": { "run_worker_first": ["/api/*"], },
   "vars": { "APP_ORIGIN": "http://localhost:5173" }
 }`;
 const headers = `/*
-  Content-Security-Policy: default-src 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'
   X-Frame-Options: DENY
 `;
 const gitignore = "node_modules/\n.env\n.env.*\n";
@@ -43,12 +49,32 @@ describe("checkConfig", () => {
     expect(check({ ...ok, headersText: bad }).join("\n")).toContain("Content-Security-Policy");
   });
   it("flags missing frame-ancestors 'none'", () => {
-    const bad = "/*\n  Content-Security-Policy: default-src 'self'\n";
+    const bad = "/*\n  Content-Security-Policy: default-src 'self'; frame-src https://challenges.cloudflare.com\n";
     expect(check({ ...ok, headersText: bad }).join("\n")).toContain("frame-ancestors");
   });
   it("requires the CSP under the /* rule", () => {
-    const bad = "/other\n  Content-Security-Policy: frame-ancestors 'none'\n";
+    const bad = "/other\n  Content-Security-Policy: frame-ancestors 'none'; frame-src https://challenges.cloudflare.com\n";
     expect(check({ ...ok, headersText: bad }).length).toBeGreaterThan(0);
+  });
+  it("flags missing nodejs_compat", () => {
+    const bad = wrangler.replace('["nodejs_compat"]', "[]");
+    expect(check({ ...ok, wranglerText: bad }).join("\n")).toContain("nodejs_compat");
+  });
+  it.each(["RL_ANON", "RL_SESSION", "RL_LOGIN"])("flags missing rate limit binding %s", (name) => {
+    const bad = wrangler.replace(`"name": "${name}"`, '"name": "OTHER"');
+    expect(check({ ...ok, wranglerText: bad }).join("\n")).toContain(name);
+  });
+  it("flags missing ratelimits section", () => {
+    const bad = wrangler.replace(/"ratelimits": \[[\s\S]*?\n  \],/, "");
+    expect(check({ ...ok, wranglerText: bad }).join("\n")).toContain("RL_ANON");
+  });
+  it("requires frame-src to allow exactly the Turnstile origin", () => {
+    const none = "/*\n  Content-Security-Policy: default-src 'self'; frame-ancestors 'none'\n";
+    expect(check({ ...ok, headersText: none }).join("\n")).toContain("frame-src");
+    const wide = "/*\n  Content-Security-Policy: frame-src https://challenges.cloudflare.com https://evil.example; frame-ancestors 'none'\n";
+    expect(check({ ...ok, headersText: wide }).join("\n")).toContain("frame-src");
+    const star = "/*\n  Content-Security-Policy: frame-src *; frame-ancestors 'none'\n";
+    expect(check({ ...ok, headersText: star }).join("\n")).toContain("frame-src");
   });
   it("flags .gitignore without a .env line", () => {
     expect(check({ ...ok, gitignoreText: "node_modules/\n.env.*\n" }).join("\n")).toContain(".env");
