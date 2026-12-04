@@ -72,6 +72,11 @@ export const strings = {
     title: "Noch kein Haushalt",
     text: "Du bist angemeldet, gehörst aber noch zu keinem Haushalt. Das kommt bald.",
   },
+  loadError: {
+    title: "Verbindungsproblem",
+    text: "Die Seite konnte nicht geladen werden. Bitte prüfe deine Verbindung und versuche es erneut.",
+    retry: "Erneut versuchen",
+  },
   logout: "Abmelden",
   security: {
     title: "Sicherheit",

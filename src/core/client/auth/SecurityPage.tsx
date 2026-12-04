@@ -39,6 +39,8 @@ function ElevationPanel({ onDone, onCancel }: { onDone: () => void; onCancel: ()
 
   const finish = async () => {
     await qc.invalidateQueries({ queryKey: ME_KEY });
+    // A registration-options query that failed with elevation_required must be retried now.
+    await qc.invalidateQueries({ queryKey: ["auth", "passkey-register-options"] });
     onDone();
   };
 

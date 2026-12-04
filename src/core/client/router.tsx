@@ -9,7 +9,8 @@ import {
 import { EmptyState } from "@/core/ui/EmptyState";
 import { AppShell } from "./AppShell";
 import { ApiError } from "./api";
-import { ME_KEY, meQueryOptions } from "./auth/api";
+import { LoadError } from "./auth/LoadError";
+import { ME_KEY, meQueryOptions, type MeResponse } from "./auth/api";
 import { HOUSEHOLDLESS_PATHS, PUBLIC_PATHS } from "./auth/paths";
 import { CodePage } from "./auth/CodePage";
 import { ForgotPage } from "./auth/ForgotPage";
@@ -41,7 +42,7 @@ export function createAppRouter(modules: ClientModule[], history?: RouterHistory
   const rootRoute = createRootRoute({
     beforeLoad: async ({ location }) => {
       if (!queryClient || PUBLIC_PATHS.has(location.pathname)) return;
-      let me;
+      let me: MeResponse;
       try {
         me = await queryClient.query(meQueryOptions());
       } catch (err) {
@@ -52,7 +53,10 @@ export function createAppRouter(modules: ClientModule[], history?: RouterHistory
           // eslint-disable-next-line @typescript-eslint/only-throw-error
           throw redirect({ to: "/login", search: next === "/" ? {} : { next }, replace: true });
         }
-        throw err;
+        // Network blip or 5xx: keep working with the last known session if there is one.
+        const cached = queryClient.getQueryData(meQueryOptions().queryKey);
+        if (!cached) throw err;
+        me = cached;
       }
       if (me.user.householdId === null && !HOUSEHOLDLESS_PATHS.has(location.pathname)) {
         // eslint-disable-next-line @typescript-eslint/only-throw-error
@@ -60,6 +64,7 @@ export function createAppRouter(modules: ClientModule[], history?: RouterHistory
       }
     },
     component: () => <AppShell modules={sorted} />,
+    errorComponent: ({ reset }) => <LoadError onRetry={reset} />,
     notFoundComponent: () => <EmptyState title={strings.appName} text={strings.notFound} />,
   });
 

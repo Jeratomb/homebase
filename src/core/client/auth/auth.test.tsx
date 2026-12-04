@@ -1,9 +1,11 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "../query";
 import { createAppRouter } from "../router";
+import { strings as appStrings } from "../strings";
+import { ME_KEY } from "./api";
 import { strings } from "./strings";
 
 const startAuthentication = vi.fn();
@@ -29,8 +31,8 @@ function stubFetch(routes: Record<string, Handler>) {
 const calls = (m: ReturnType<typeof stubFetch>, key: string) =>
   m.mock.calls.filter(([p, i]) => `${(i)?.method ?? "GET"} ${p}` === key);
 
-async function renderAt(url: string) {
-  const qc = createQueryClient();
+async function renderAt(url: string, client?: QueryClient) {
+  const qc = client ?? createQueryClient();
   const router = createAppRouter([], createMemoryHistory({ initialEntries: [url] }), qc);
   await router.load();
   render(
@@ -80,6 +82,56 @@ describe("session gate", () => {
     stubFetch({ "GET /api/auth/me": () => json(me(null)) });
     await renderAt("/");
     expect(await screen.findByText(strings.noHousehold.text)).toBeTruthy();
+  });
+});
+
+describe("me errors that are not 401", () => {
+  const noRetry = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  it("keeps working with cached session data", async () => {
+    stubFetch({ "GET /api/auth/me": () => json({ error: "boom" }, 500) });
+    const qc = noRetry();
+    qc.setQueryData(ME_KEY, me("h1"), { updatedAt: Date.now() - 120_000 });
+    await renderAt("/", qc);
+    expect(await screen.findByText(appStrings.noModules)).toBeTruthy();
+  });
+
+  it("shows a German error with retry and no raw code", async () => {
+    stubFetch({ "GET /api/auth/me": () => json({ error: "unknown_error" }, 500) });
+    await renderAt("/", noRetry());
+    expect(await screen.findByText(strings.loadError.text)).toBeTruthy();
+    expect(screen.getByRole("button", { name: strings.loadError.retry })).toBeTruthy();
+    expect(screen.queryByText(/unknown_error|Something went wrong/)).toBeNull();
+  });
+});
+
+describe("security page", () => {
+  it("refetches registration options after elevation", async () => {
+    let optionCalls = 0;
+    stubFetch({
+      "GET /api/auth/me": () => json({ ...me("h1"), elevatedUntil: Date.now() + 600_000 }),
+      "GET /api/auth/sessions": () => json({ sessions: [] }),
+      "GET /api/auth/passkeys": () => json({ passkeys: [] }),
+      "POST /api/auth/passkey/register/options": () => {
+        optionCalls += 1;
+        return optionCalls === 1
+          ? json({ error: "elevation_required" }, 403)
+          : json({ challengeId: "c", options: { challenge: "x" } });
+      },
+      "POST /api/auth/elevate/passkey/options": () => json({ error: "no_passkeys" }, 400),
+      "POST /api/auth/elevate/start": () => json({ flowId: "f1" }, 202),
+      "POST /api/auth/elevate/verify": () => new Response(null, { status: 204 }),
+    });
+    await renderAt("/settings/security");
+    fireEvent.click(await screen.findByRole("button", { name: strings.security.addPasskey }));
+    fireEvent.click(await screen.findByRole("button", { name: strings.security.elevation.mail }));
+    fireEvent.change(await screen.findByLabelText(strings.security.elevation.codeLabel), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: strings.security.elevation.submit }));
+    const add = await screen.findByRole<HTMLButtonElement>("button", { name: strings.security.addReady });
+    await waitFor(() => {
+      expect(add.disabled).toBe(false);
+    });
+    expect(optionCalls).toBe(2);
   });
 });
 
