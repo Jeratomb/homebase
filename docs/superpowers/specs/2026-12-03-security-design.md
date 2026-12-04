@@ -94,10 +94,12 @@ Kein zusätzlicher Mail-Code: Das Anklicken des Links beweist den Zugriff aufs P
 | Aktion | Grenze |
 |---|---|
 | Login-Versuche pro E-Mail (nur Passwort-Weg) | 5 pro 15 Min, danach exponentiell wachsende Sperre. **Passkey-Login bleibt immer möglich**, damit ein Angreifer den echten Besitzer nicht aussperren kann. |
-| Login-Versuche pro IP | 20 pro 15 Min |
-| Code-/Reset-Mails pro E-Mail | 3 pro Stunde |
+| Login-Versuche pro IP | 20 pro 15 Min (Umsetzung siehe Fußnote¹) |
+| Code-/Reset-Mails pro E-Mail | 3 pro Stunde (Umsetzung 2026-12-04: Hinweis-Mails haben einen eigenen Zähler mit 10 pro Stunde, der zur Tagesobergrenze zählt) |
 | Einladungen pro Haushalt | 10 pro Tag |
 | Mails insgesamt | Tagesobergrenze deutlich unter dem Gmail-Limit, damit der Account nicht gesperrt wird |
+
+¹ Umsetzung 2026-12-04 (B-03): Das Limit pro IP läuft über das Rate-Limiting-Binding `RL_LOGIN` mit 5 pro 60 s statt 20 pro 15 Min in D1. Grund: Zähler außerhalb D1 (B-03). Das Binding zählt pro Standort und ist ungenau; die Grenze ist verbindlich, aber nur ein Richtwert. Ein Haushalt hinter einer gemeinsamen IP teilt sich das Budget.
 
 ## 5. Geheimnisse (Secrets)
 
@@ -116,7 +118,7 @@ Tokens, Passwörter, privaten Schlüssel oder persönlichen Daten im Repo.**
 
 | Secret | Zweck | Bei Leck |
 |---|---|---|
-| `GMAIL_CLIENT_ID/SECRET`, `GMAIL_REFRESH_TOKEN` | Mails versenden | Token in Google widerrufen, neu erzeugen |
+| `SMTP_USER`, `SMTP_PASS` (Gmail-App-Passwort) | Mails versenden (SMTP, `smtp.gmail.com:465`) | App-Passwort im Google-Konto widerrufen, neues erzeugen. Achtung: ein App-Passwort erlaubt vollen Postfachzugriff, nicht nur Versand (siehe L-05). |
 | `VAPID_PRIVATE_KEY` | Web Push signieren | neues Schlüsselpaar → alle Geräte registrieren Push neu |
 | `PASSWORD_PEPPER` | Passwort-Hash | Rotation nur über Re-Hash beim Login; Version im Hash-Format |
 | `CLOUDFLARE_API_TOKEN` (CI) | Deploy | in Cloudflare widerrufen. Token-Rechte gelten kontoweit, deshalb läuft Homebase in einem **eigenen Cloudflare-Konto nur für diese App**. |
@@ -129,31 +131,42 @@ Status: **geplant** = Absicherung festgelegt, noch nicht gebaut · **umgesetzt**
 
 | ID | Angriffsfläche | Bedrohung | Absicherung | Status |
 |---|---|---|---|---|
-| A-01 | Login | Passwörter durchprobieren | Rate-Limits (4.5), Passkey als Standard | geplant |
-| A-02 | Login | Passwörter aus fremden Datenlecks | Leak-Prüfung beim Setzen (HIBP), Mail-Code als zweiter Faktor beim Passwort-Login | geplant |
-| A-03 | Login, Registrierung, Reset | Herausfinden, welche E-Mails registriert sind | Einheitliche Antworten und gleiche Antwortzeiten (P8) | geplant |
-| A-04 | Mail-Code | Code erraten | 6 Ziffern, 5 Versuche, 10 Min | geplant |
-| A-05 | Mail-Versand | Mail-Bombing an fremde Adressen, Sperre des Gmail-Accounts | Rate-Limits pro E-Mail, Haushalt und global | geplant |
+| A-01 | Login | Passwörter durchprobieren | Rate-Limits (4.5), Passkey als Standard | getestet |
+| A-02 | Login | Passwörter aus fremden Datenlecks | Leak-Prüfung beim Setzen (HIBP), Mail-Code als zweiter Faktor beim Passwort-Login | getestet |
+| A-03 | Login, Registrierung, Reset | Herausfinden, welche E-Mails registriert sind | Einheitliche Antworten und gleiche Antwortzeiten (P8) | getestet |
+| A-04 | Mail-Code | Code erraten | 6 Ziffern, 5 Versuche, 10 Min | getestet |
+| A-05 | Mail-Versand | Mail-Bombing an fremde Adressen, Sperre des Gmail-Accounts | Rate-Limits pro E-Mail, Haushalt und global | getestet |
 | A-06 | Passwort-Reset, Ausweich-Login | Übernahme über kompromittiertes Postfach (Postfach allein reicht für Reset + Login) | Benachrichtigung an alle Geräte und Mitglieder bei neuem Login/Passwortwechsel; Geräteübersicht zum Widerrufen. **Entscheidung Betreiber: Restrisiko akzeptiert** (Alternativen: Freigabe durch anderes Mitglied, Nur-Passkey-Modus). Empfehlung an Nutzer: 2FA aufs eigene Mail-Postfach. | akzeptiert |
-| A-07 | Passkey | Phishing, Diebstahl | Passkeys sind domaingebunden und phishing-resistent; User-Verification Pflicht | geplant |
-| A-08 | DB-Diebstahl | Passwörter knacken | PBKDF2 + Salt + Pepper (Pepper liegt nicht in der DB) | geplant |
-| A-09 | Passkey hinzufügen | Gestohlene Session legt eigenen Passkey an und behält Zugang | Neuer Passkey erfordert frische Bestätigung (bestehender Passkey oder Mail-Code); Benachrichtigung an alle Geräte | geplant |
-| A-10 | WebAuthn | Wiederverwendete/fremde Challenges, falsche Origin | Challenge-Regeln aus 4.4; Tests | geplant |
-| A-11 | E-Mail-Varianten | Doppelte Accounts, Umgehung von Whitelist/Einladungsbindung über Groß-/Kleinschreibung oder Unicode | Normalisierung (4.4) | geplant |
-| A-12 | Links aus Mails | Mail-Scanner verbrauchen Einladungs-/Reset-Token | Token erst bei POST verbrauchen | geplant |
-| A-13 | iOS: Safari vs. installierte App | Links aus Mails öffnen in Safari, getrennter Cookie-Speicher → Session im falschen Kontext | Registrierung endet in Safari mit „Passkey anlegen → zum Home-Bildschirm hinzufügen → in der App mit Face ID anmelden“; Push-Erlaubnis nur in der installierten App | geplant |
+| A-07 | Passkey | Phishing, Diebstahl | Passkeys sind domaingebunden und phishing-resistent; User-Verification Pflicht | getestet |
+| A-08 | DB-Diebstahl | Passwörter knacken | PBKDF2 + Salt + Pepper (Pepper liegt nicht in der DB) | getestet |
+| A-09 | Passkey hinzufügen | Gestohlene Session legt eigenen Passkey an und behält Zugang | Neuer Passkey erfordert frische Bestätigung (bestehender Passkey oder Mail-Code); Benachrichtigung an alle Geräte | getestet |
+| A-10 | WebAuthn | Wiederverwendete/fremde Challenges, falsche Origin | Challenge-Regeln aus 4.4; Tests | getestet |
+| A-11 | E-Mail-Varianten | Doppelte Accounts, Umgehung von Whitelist/Einladungsbindung über Groß-/Kleinschreibung oder Unicode | Normalisierung (4.4) | getestet |
+| A-12 | Links aus Mails | Mail-Scanner verbrauchen Einladungs-/Reset-Token | Token erst bei POST verbrauchen | getestet |
+| A-13 | iOS: Safari vs. installierte App | Links aus Mails öffnen in Safari, getrennter Cookie-Speicher → Session im falschen Kontext | Registrierung endet in Safari mit „Passkey anlegen → zum Home-Bildschirm hinzufügen → in der App mit Face ID anmelden“; Push-Erlaubnis nur in der installierten App | umgesetzt |
+| A-14 | CLI-Skripte (Whitelist/Admin) | E-Mail-Eingabe gelangt in SQL über `wrangler d1 execute` (keine Parameter) | Normalisierung + strenge Positivliste vor dem SQL, max. 254 Zeichen; Tests mit bösartigen Eingaben (Anführungszeichen, Semikolon, Leerraum, Zeilenumbruch, NUL) und Paritätstest zur API-Normalisierung | getestet |
+| A-15 | Konsolen-Mailer | Codes/Links erscheinen im Terminal statt per Mail | **Laufzeit-Gate, kein Build-Ausschluss:** nur wenn die SMTP-Zugangsdaten fehlen **und** `APP_ORIGIN` `http://localhost` ist; der Deploy-Ursprung ist `https`. Test beweist, dass ein anderer Ursprung ohne SMTP-Werte `mail_not_configured` wirft. Der Code ist im Produktionsbuild enthalten, aber dort nicht erreichbar. | getestet |
+| A-16 | HIBP-Ausfall | Leak-Prüfung entfällt still bei Timeout/Fehler | Registrierung/Reset bleiben möglich; Log-Ereignis `hibp_unavailable` (ohne Passwortdaten); übrige Schutzschichten (Mail-Code, Rate-Limits, Hash) bleiben. **Akzeptiert.** Test: Ausfall liefert `null` und loggt. | akzeptiert |
+
+
+### 6.1a Restrisiken aus dem Plan „Konten & Login“ (akzeptiert, 2026-12-04)
+
+- **Zeitunterschiede.** Die Zweige der Anti-Enumeration (unbekannte vs. bekannte Adresse, falsches Passwort vs. unbekanntes Konto) unterscheiden sich durch D1-Roundtrips messbar. Begrenzt durch Turnstile und `RL_LOGIN`.
+- **Dauerhafte Sperr-Eskalation.** Ein Angreifer kann den Passwort-Login eines Kontos durch ständiges Weiterprobieren dauerhaft rund 60 Minuten gesperrt halten. Der Passkey-Login funktioniert immer (so gewollt).
+- **`passkey/login/options` ohne Turnstile.** Jeder Aufruf schreibt eine Zeile in D1 (Challenge). Begrenzt durch `RL_ANON` und das tägliche Aufräumen.
+- **Turnstile auf `workers.dev`** ist bis zum Deploy ungeprüft (lokal nur mit Testschlüsseln verifiziert).
 
 ### 6.2 Sessions
 
 | ID | Angriffsfläche | Bedrohung | Absicherung | Status |
 |---|---|---|---|---|
-| S-01 | Session-Cookie | Diebstahl per Skript (XSS) | `HttpOnly`, strenge CSP (F-01) | geplant |
-| S-02 | Session | Fremde Aktionen unterschieben (CSRF) | `SameSite=Strict` + Origin-Prüfung bei schreibenden Requests | geplant |
-| S-03 | Session | Session-Fixation | neues Token bei jedem Login | geplant |
-| S-04 | Verlorenes Handy | Fremder nutzt offene App | Widerruf von einem anderen Gerät; Gerätesperre des Handys | geplant |
-| S-05 | Session-Token in DB | DB-Leck → Sessions übernehmen | nur Hash gespeichert | geplant |
+| S-01 | Session-Cookie | Diebstahl per Skript (XSS) | `HttpOnly`, strenge CSP (F-01) | getestet |
+| S-02 | Session | Fremde Aktionen unterschieben (CSRF) | `SameSite=Strict` + Origin-Prüfung bei schreibenden Requests | getestet |
+| S-03 | Session | Session-Fixation | neues Token bei jedem Login | umgesetzt |
+| S-04 | Verlorenes Handy | Fremder nutzt offene App | Widerruf von einem anderen Gerät; Gerätesperre des Handys | getestet |
+| S-05 | Session-Token in DB | DB-Leck → Sessions übernehmen | nur Hash gespeichert | getestet |
 | S-06 | Andere Worker im selben Konto | `<konto>.workers.dev` ist eine gemeinsame „Site“ → `SameSite` trennt Vorschau/Produktion/andere Worker nicht | Exakte Host-Prüfung der Origin; keine fremden/experimentellen Worker im Homebase-Konto | geplant |
-| S-07 | Weiterleitungen | Open Redirect über `?next=` oder Klick auf Push | Nur relative, eigene Pfade erlaubt | geplant |
+| S-07 | Weiterleitungen | Open Redirect über `?next=` oder Klick auf Push | Nur relative, eigene Pfade erlaubt | getestet |
 
 ### 6.3 Haushalte & Einladungen
 
@@ -198,7 +211,7 @@ Status: **geplant** = Absicherung festgelegt, noch nicht gebaut · **umgesetzt**
 | N-03 | VAPID-Schlüssel | Fremde schicken Pushs im Namen der App | Privater Schlüssel nur als Secret | geplant |
 | N-04 | Fremde Subscription | Subscription eines anderen Nutzers registrieren | Subscription immer an die Session gebunden | geplant |
 | N-05 | Alte Subscriptions | Ausgeloggte/entfernte Personen bekommen weiter Haushalts-Pushs | Subscription hängt an der Session: Löschen bei Logout, Session-Widerruf, Entfernung und bei Antwort 404/410 vom Push-Dienst | geplant |
-| N-06 | Cron-Grenzen | Gratis-Plan: max. 50 externe Aufrufe pro Durchlauf → Erinnerungen fallen still aus | Versand in Paketen mit Fortsetzungsmarke; Gmail-Access-Token (~1 h) und VAPID-Signatur (bis 24 h) zwischenspeichern | geplant |
+| N-06 | Cron-Grenzen | Gratis-Plan: max. 50 externe Aufrufe pro Durchlauf → Erinnerungen fallen still aus | Versand in Paketen mit Fortsetzungsmarke; SMTP-Verbindung pro Durchlauf wiederverwenden und VAPID-Signatur (bis 24 h) zwischenspeichern | geplant |
 
 ### 6.7 Standort, Adresse & Muster (Datenschutz)
 
@@ -230,11 +243,11 @@ Status: **geplant** = Absicherung festgelegt, noch nicht gebaut · **umgesetzt**
 | L-02 | GitHub Actions | Kompromittierte Action stiehlt Secrets | Actions auf Commit-SHA pinnen; minimale `permissions`; Secrets nur im Deploy-Job | geplant |
 | L-03 | Cloudflare-Account | Übernahme → alles weg | 2FA (Passkey/Authenticator); API-Token minimal berechtigt | geplant |
 | L-04 | GitHub-Account | Code manipulieren | 2FA; Branch-Schutz für `main` (öffentliches Repo: kostenlos verfügbar) | geplant |
-| L-05 | Gmail-Account der App | Mitlesen von Login-Codes und Einladungslinks im Ordner „Gesendet“, Mails im Namen der App | 2FA; OAuth nur mit Scope `gmail.send` (kann nichts lesen/löschen). Gesendete Mails löscht ein **Google-Apps-Script** im Gmail-Konto stündlich (kostenlos, läuft bei Google). | geplant |
+| L-05 | Gmail-Account der App | Mitlesen von Login-Codes und Einladungslinks im Ordner „Gesendet“, Mails im Namen der App | 2FA am Google-Konto; Versand per SMTP mit **App-Passwort** (Entscheidung Betreiber 2026-12-03, statt Gmail-API/OAuth: einfachere Einrichtung, funktioniert lokal sofort). Restrisiko: Das App-Passwort erlaubt vollen Postfachzugriff – das Postfach dient nur der App, das Passwort liegt nur in `.env`/Wrangler-Secrets und ist jederzeit widerrufbar. Gesendete Mails löscht ein **Google-Apps-Script** im Gmail-Konto stündlich (kostenlos, läuft bei Google). | geplant |
 | L-06 | Secrets im **öffentlichen** Repo | Versehentlicher Commit → sofort weltweit lesbar | Vierfach-Absicherung aus Abschnitt 5; Rotation bei Leck | geplant |
 | L-07 | Datenverlust | Fehlerhafte Migration, versehentliches Löschen | D1 Time Travel (Gratis-Plan: 7 Tage; stellt immer die **ganze** DB wieder her). Migrationen auf Produktion nur mit manueller Freigabe. | geplant |
 | L-08 | Verlust des Cloudflare-Kontos oder der DB | Time-Travel-Verlauf geht mit der DB verloren → Totalverlust | Täglicher, **verschlüsselter Export** außerhalb des Kontos (GitHub-Actions-Artefakt); Schlüssel nur beim Betreiber (Passwortmanager), nicht in GitHub | geplant |
-| L-09 | Gmail-Refresh-Token | Läuft still ab (Passwortwechsel beim Google-Konto, 6 Monate ungenutzt) → Login-Ausweichweg, Reset, Einladungen fallen aus | Täglicher Health-Check; bei Fehler Alarm im Admin-Dashboard + Push an Admin | geplant |
+| L-09 | Gmail-App-Passwort | Wird ungültig (Passwortwechsel beim Google-Konto, 2FA deaktiviert, von Google widerrufen) → Login-Ausweichweg, Reset, Einladungen fallen aus | Täglicher Health-Check; bei Fehler Alarm im Admin-Dashboard + Push an Admin | geplant |
 | L-10 | Versions-Vorschau-URLs | Alte Worker-Versionen bleiben unter eigenen URLs erreichbar, mit Zugriff auf die Produktions-DB | `preview_urls = false` in der Wrangler-Konfiguration, CI prüft das | geplant |
 
 ### 6.10 Bots, Request-Fluten, DDoS
@@ -255,9 +268,9 @@ Fehlers zu viele Anfragen schickt, wird nur gebremst, nie bestraft.
 
 | ID | Angriffsfläche | Bedrohung | Absicherung | Status |
 |---|---|---|---|---|
-| B-01 | Öffentliche Routen | Bots, Credential-Stuffing | Turnstile, Rate-Limits pro IP | geplant |
+| B-01 | Öffentliche Routen | Bots, Credential-Stuffing | Turnstile (register/start, login/password, password/forgot), `RL_LOGIN` auf login/*, register/*, password/*, `RL_ANON` auf Passkey-Routen | getestet |
 | B-02 | Alle Routen | Request-Flut | Gestufte Abwehr (oben) | geplant |
-| B-03 | D1-Schreibkontingent | Flut erzeugt Schreibvorgänge (Zähler, Session-Verlängerung) → DB für alle blockiert | Zähler außerhalb D1, Session-Verlängerung max. 1×/Tag | geplant |
+| B-03 | D1-Schreibkontingent | Flut erzeugt Schreibvorgänge (Zähler, Session-Verlängerung) → DB für alle blockiert | Zähler außerhalb D1, Session-Verlängerung max. 1×/Tag | umgesetzt |
 | B-04 | Tageskontingent Requests | Auch abgewiesene Anfragen zählen gegen 100.000/Tag; ohne eigene Domain kein Blocken **vor** dem Worker | **Entscheidung Betreiber: vorerst `*.workers.dev`, Restrisiko akzeptiert** (Ausfall bis 00:00 UTC, keine Kosten). Mit späterer eigener Domain: Cloudflare-WAF- und Rate-Limit-Regeln davor. | akzeptiert |
 
 ## 7. Prozess: neue Angriffsflächen
@@ -273,7 +286,7 @@ Fehlers zu viele Anfragen schickt, wird nur gebremst, nie bestraft.
 - **CPU-Limit:** Der Gratis-Plan erlaubt 10 ms CPU pro Request. PBKDF2 mit 100.000 Iterationen könnte das überschreiten. Muss in einem kurzen Test gemessen werden. Falls zu langsam: Iterationen senken und dafür die Kompensation (Pepper, Rate-Limits, Passkey als Standard) dokumentieren.
 - **Workers-Rate-Limiting-Binding** im Gratis-Plan verfügbar? Sonst In-Memory-Zähler pro Isolate (ungenauer).
 - **Turnstile** auf `*.workers.dev`-Hostnamen nutzbar?
-- **Gmail API:** OAuth-App im Status „In Produktion“ (im Testmodus läuft der Refresh-Token nach 7 Tagen ab; `gmail.send` ist ein sensibler Scope, unverifiziert für das eigene Konto mit Warnhinweis nutzbar). Tägliches Versandlimit des Kontos prüfen.
+- **Gmail per SMTP:** Versand aus dem Worker über `cloudflare:sockets` (z. B. `worker-mailer`) an `smtp.gmail.com:465` mit TLS testen – lokal und nach dem Deploy. Tägliches Versandlimit des Kontos prüfen.
 
 ## 8a. Claudes Entscheidungen aus der Sicherheitsprüfung (korrigierbar)
 

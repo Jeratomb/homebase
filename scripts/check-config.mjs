@@ -84,12 +84,31 @@ export function checkConfig({ wranglerText, headersText, gitignoreText }) {
     }
   }
 
+  if (wrangler) {
+    if (!Array.isArray(wrangler.compatibility_flags) || !wrangler.compatibility_flags.includes("nodejs_compat")) {
+      errors.push("wrangler.jsonc: compatibility_flags muss nodejs_compat enthalten.");
+    }
+    const limits = Array.isArray(wrangler.ratelimits) ? wrangler.ratelimits : [];
+    for (const name of ["RL_ANON", "RL_SESSION", "RL_LOGIN"]) {
+      if (!limits.some((r) => r?.name === name)) {
+        errors.push(`wrangler.jsonc: ratelimits braucht die Bindung ${name}.`);
+      }
+    }
+  }
+
   const block = wildcardBlock(headersText);
   const csp = block.find((l) => l.toLowerCase().startsWith("content-security-policy:"));
   if (!csp) {
     errors.push("public/_headers: Content-Security-Policy fehlt im /*-Block.");
-  } else if (!/(^|[;:\s])frame-ancestors\s+'none'/.test(csp)) {
-    errors.push("public/_headers: CSP braucht frame-ancestors 'none'.");
+  } else {
+    if (!/(^|[;:\s])frame-ancestors\s+'none'/.test(csp)) {
+      errors.push("public/_headers: CSP braucht frame-ancestors 'none'.");
+    }
+    const frameSrc = csp.match(/(?:^|[;:\s])frame-src\s+([^;]*)/i);
+    const sources = frameSrc ? frameSrc[1].trim().split(/\s+/) : [];
+    if (sources.length !== 1 || sources[0] !== "https://challenges.cloudflare.com") {
+      errors.push("public/_headers: CSP frame-src muss genau https://challenges.cloudflare.com erlauben.");
+    }
   }
 
   const ignored = gitignoreText.split(/\r?\n/).map((l) => l.trim());

@@ -199,7 +199,7 @@ auslösen, ohne Module umzubauen.
 - Cloudflare-Account (Gratis-Plan: Workers, D1, Cron) – noch anzulegen, ohne Zahlungsmethode.
 - **Vorgabe: 0 € laufende Kosten, keine Zahlungsdaten.** Alle Dienste müssen ohne Karte nutzbar sein.
 - GitHub-Repo für Code und CI.
-- Gmail-Account der App als Absender der Login-Codes (über Gmail API, kostenlos). Die Adresse steht nur in der Konfiguration, nicht im Code oder in Dokumenten.
+- Gmail-Account der App als Absender der Login-Codes (per SMTP mit App-Passwort, kostenlos). Die Adresse steht nur in der Konfiguration, nicht im Code oder in Dokumenten.
 - Eigene Domain optional; ohne Domain läuft die App unter `*.workers.dev`.
 
 ## 6. Reihenfolge der Design-Themen

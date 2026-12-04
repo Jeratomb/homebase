@@ -24,6 +24,8 @@
     "src/core/server/**",
     "src/core/db/**",
     "src/core/storage/**",
+    "src/core/auth/**",
+    "src/core/mail/**",
     "test/fixtures/layout-module/server.ts",
     "test/fixtures/layout-module/schema.ts"
   ]

@@ -15,16 +15,21 @@
     "db:generate": "drizzle-kit generate",
     "cf-typegen": "wrangler types",
     "prepare": "git config core.hooksPath .githooks",
-    "check:config": "node scripts/check-config.mjs"
+    "check:config": "node scripts/check-config.mjs",
+    "whitelist": "node scripts/whitelist.mjs",
+    "admin": "node scripts/admin.mjs"
   },
   "dependencies": {
     "@hono/zod-validator": "0.9.1",
+    "@simplewebauthn/browser": "14.0.0",
+    "@simplewebauthn/server": "14.1.0",
     "@tanstack/react-query": "5.108.4",
     "@tanstack/react-router": "1.170.46",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.23",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "worker-mailer": "1.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
