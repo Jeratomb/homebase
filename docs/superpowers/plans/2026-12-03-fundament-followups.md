@@ -26,12 +26,15 @@ Ergebnis der Abschlussprüfung des Fundament-Branches. Jeder Punkt gehört in de
 
 ## Offen nach Plan A (Konten & Login)
 
-- Sicherheit/Härtung: Passwort-Reset und Sessions-Widerruf nicht atomar (kein `batch`); Reset macht offene Login-Flows nicht ungültig; `needsRehash` markiert auch höhere Iterationszahlen; fehlerhafter gespeicherter Hash ohne Dummy-Berechnung (Timing).
-- Mail-Kontingent: Hinweis-Mails teilen sich das 3/h-Limit pro Adresse mit den Code-Mails; Tests für Randfälle (Grenze 29 Min, Reset-Zeilen) fehlen.
-- Client: Gate-`queryClient` optional statt Pflicht; `next` mit Query-String; `flowId` wird beim Abmelden nicht geleert; keine Tests für Sicherheits-Seite/Passkey/Erhöhung; `/reset/` mit Schrägstrich nicht öffentlich.
-- Typen/Tests: `AppEnv.Bindings` global als `Cloudflare.Env`; `ModuleEnv`-Typ für öffentliche Modulrouten; Timing-Verhältnis-Test kann in der CI flackern; Konsolen-Gate prüft `startsWith` statt Hostname.
+- Sicherheit/Härtung: ~~Passwort-Reset und Sessions-Widerruf nicht atomar~~ (erledigt: ein D1-`batch`); Reset macht offene Login-Flows nicht ungültig; `needsRehash` markiert auch höhere Iterationszahlen; fehlerhafter gespeicherter Hash ohne Dummy-Berechnung (Timing).
+- Mail-Kontingent: ~~Hinweis-Mails teilen sich das 3/h-Limit~~ (erledigt: eigener Zähler `notice:`, 10/h, zählt zur Tagesgrenze); Tests für Randfälle (Grenze 29 Min, Reset-Zeilen) fehlen.
+- Client: Gate-`queryClient` optional statt Pflicht; `next` mit Query-String; `flowId` wird beim Abmelden nicht geleert; kaum Tests für die Sicherheits-Seite (Sessions/Passkeys widerrufen, Erhöhung per Passkey; vorhanden: Optionen nach Erhöhung, Mail-Limit); `/reset/` mit Schrägstrich nicht öffentlich.
+- Typen/Tests: `AppEnv.Bindings` global als `Cloudflare.Env`; `ModuleEnv`-Typ für öffentliche Modulrouten; ~~Timing-Verhältnis-Test kann flackern~~ (entschärft: Median aus 7, `retry: 2`); ~~Konsolen-Gate prüft `startsWith`~~ (erledigt: Hostname-Vergleich).
 - CLI-Skripte: zusätzliche Argumente werden ignoriert; `--local --remote` wirkt still als remote; kaputtes Wrangler-JSON liefert irreführende Meldung.
 - Plan „Haushalte“ (B): Einladungen, Rollen, `household_id`-Befüllung.
+- Rate-Limit (D2): `RL_LOGIN` 5/60 s pro IP kann für einen Haushalt hinter einer gemeinsamen NAT-IP knapp sein (Login + Code-Eingabe mehrerer Personen). Option: `RL_LOGIN` auf den Verify-Routen weglassen (Code-Versuche sind ohnehin auf 5 pro Ablauf begrenzt) oder 10/60 s.
+- Client (T11): Schlägt das Laden der Turnstile-Konfiguration fehl, dreht der Ladehinweis endlos – Fehlertext mit „Erneut versuchen“ ergänzen.
+- Deploy-Bereitschaft (Plan „Deploy“): D1-`database_id` eintragen; Namespace-IDs der Rate-Limit-Bindings (`RL_ANON`, `RL_SESSION`, `RL_LOGIN`); echte Turnstile-Schlüssel und Hostname-Prüfung für `workers.dev`; Secrets nur per `wrangler secret put` (`SMTP_USER`, `SMTP_PASS`, `PASSWORD_PEPPER`, `TURNSTILE_SECRET`); SMTP-Versand aus dem deployten Worker prüfen; PBKDF2-CPU-Zeit (60.000 Iterationen) auf Cloudflare messen; Migrationen mit `--remote` anwenden; Cron-Trigger für die tägliche Bereinigung prüfen; `__Host-session`-Cookie in Safari (iOS-PWA) testen.
 
 ## Bewusst akzeptiert
 
