@@ -105,6 +105,21 @@ describe("me errors that are not 401", () => {
   });
 });
 
+describe("load error retry", () => {
+  it("re-runs the gate and renders the page when me recovers", async () => {
+    let n = 0;
+    stubFetch({
+      "GET /api/auth/me": () => {
+        n += 1;
+        return n === 1 ? json({ error: "boom" }, 500) : json(me("h1"));
+      },
+    });
+    await renderAt("/", new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    fireEvent.click(await screen.findByRole("button", { name: strings.loadError.retry }));
+    expect(await screen.findByText(appStrings.noModules)).toBeTruthy();
+  });
+});
+
 describe("security page", () => {
   it("refetches registration options after elevation", async () => {
     let optionCalls = 0;
