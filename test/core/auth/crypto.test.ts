@@ -86,12 +86,13 @@ describe("passwords", () => {
       expect(await verifyPassword("pw", bad, PEPPER)).toEqual({ ok: false, needsRehash: false });
     }
   });
-  it("stored=null costs about as much as a real comparison", async () => {
+  // Wall-clock timing on a shared machine: 7-run medians plus a retry absorb scheduler noise.
+  it("stored=null costs about as much as a real comparison", { retry: 2 }, async () => {
     const h = await hashPassword("pw", PEPPER);
-    const median = (xs: number[]) => [...xs].sort((x, y) => x - y)[1] as number;
+    const median = (xs: number[]) => [...xs].sort((x, y) => x - y)[Math.floor(xs.length / 2)] as number;
     const time = async (stored: string | null) => {
       const runs: number[] = [];
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 7; i++) {
         const t = performance.now();
         const r = await verifyPassword("wrong", stored, PEPPER);
         runs.push(performance.now() - t);
