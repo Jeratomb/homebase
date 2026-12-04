@@ -102,3 +102,18 @@ export function assertCleanLogs(text: string): void {
   expect(text).not.toMatch(/@/);
   expect(text).not.toMatch(/\b\d{6}\b/);
 }
+
+/** Full password + mail-code login; returns the session cookie (session is elevated for 10 min). */
+export async function loginCookie(
+  app: Hono<AppEnv>,
+  deps: TestDeps,
+  addr: string,
+  userAgent?: string,
+): Promise<string> {
+  const start = await call(app, "POST", "login/password", { body: { email: addr, password: PASSWORD, turnstileToken: "t" } });
+  const { flowId } = await start.json<{ flowId: string }>();
+  const res = await call(app, "POST", "login/verify", { body: { flowId, code: deps.mailer.lastCode(addr) }, userAgent });
+  const cookie = sessionCookie(res);
+  if (!cookie) throw new Error("login failed");
+  return cookie;
+}

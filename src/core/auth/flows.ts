@@ -10,10 +10,10 @@ import { constantTimeEqual, generateCode, hashPassword, isTokenFormat, randomTok
 import type { AuthDeps } from "./deps";
 import { deviceLabel } from "./device";
 import { clearLoginFailures, checkLoginLock, globalMailExhausted, recordLoginFailure, takeMailQuota } from "./limits";
-import { createSession, revokeAllSessions } from "./session";
+import { createSession, ELEVATION_MS, revokeAllSessions, setElevated } from "./session";
 
 /*
- * Code flows (register / login; elevate follows in Task 9). Rules (spec 4.3, security design A-03):
+ * Code flows (register / login / elevate). Rules (spec 4.3, security design A-03):
  * - flowId = randomToken(), stored only as SHA-256 hex; the code only as SHA-256 hex.
  * - 10 min lifetime, at most 5 guesses (every verify consumes one attempt atomically BEFORE comparing,
  *   so concurrent guesses cannot exceed the budget), single use (row deleted on success; the delete's
@@ -28,7 +28,7 @@ export const PASSWORD_MIN = 12;
 /** Upper bound keeps PBKDF2 input (and request cost) bounded; generous for passphrases. */
 export const PASSWORD_MAX = 256;
 
-type Purpose = "register" | "login";
+type Purpose = "register" | "login" | "elevate";
 
 export type FlowCtx = {
   d1: D1Database;
@@ -312,4 +312,28 @@ export async function completePasswordReset(
     return null;
   }
   return { to: user.email, ...mailTemplates.notice("password_reset", deviceLabel(userAgent)) };
+}
+
+/**
+ * Elevation by mail code (A-09) for the signed-in account. Same order as registration: global
+ * limit first (503), per-address limit -> decoy flowId without mail (202). The flow is bound to
+ * the account's (normalized) e-mail; verify requires the same account.
+ */
+export async function startElevation(ctx: FlowCtx, userId: string): Promise<StartResult> {
+  if (await globalMailExhausted(db(ctx), ctx.deps.now())) throw mailUnavailable();
+  const user = await getMe(ctx.d1, userId);
+  if (!user) throw new ApiError(401, "unauthorized");
+  if (!(await mailAllowed(ctx, user.email))) return { flowId: randomToken(), mail: null };
+  const { flowId, code } = await createFlow(ctx, "elevate", user.email, null);
+  return { flowId, mail: { to: user.email, ...mailTemplates.elevateCode(code) } };
+}
+
+/** Right code of an elevate flow of this account -> session elevated for 10 min. Failures: 400 invalid_code / flow_expired. */
+export async function completeElevation(ctx: FlowCtx, userId: string, sessionId: string, flowId: string, code: string): Promise<void> {
+  const user = await getMe(ctx.d1, userId);
+  if (!user) throw new ApiError(401, "unauthorized");
+  const flow = await consumeFlow(ctx, "elevate", flowId, code);
+  // A flow of another account is consumed but never elevates this session.
+  if (flow.email !== user.email) throw new ApiError(400, "invalid_code");
+  await setElevated(ctx.d1, sessionId, ctx.deps.now() + ELEVATION_MS);
 }

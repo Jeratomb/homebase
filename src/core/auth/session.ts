@@ -9,6 +9,8 @@ import { deviceLabel } from "./device";
 
 const DAY_MS = 86_400_000;
 const SESSION_DAYS = 30;
+/** Length of the "freshly confirmed" window (elevatedUntil), spec A-09. */
+export const ELEVATION_MS = 10 * 60_000;
 const COOKIE_NAME = "session"; // hono's `host` prefix makes it __Host-session
 const COOKIE_OPTS = { prefix: "host", path: "/", secure: true, httpOnly: true, sameSite: "Strict" } as const;
 
@@ -29,7 +31,7 @@ export async function createSession(
       createdAt: opts.now,
       expiresAt: opts.now + SESSION_DAYS * DAY_MS,
       lastSeenDay: Math.floor(opts.now / DAY_MS),
-      elevatedUntil: opts.elevated ? opts.now + 10 * 60_000 : null,
+      elevatedUntil: opts.elevated ? opts.now + ELEVATION_MS : null,
     });
   return { token, sessionId };
 }

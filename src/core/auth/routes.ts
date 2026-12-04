@@ -1,7 +1,5 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { log } from "@/core/log";
-import type { Mailer, MailMessage } from "@/core/mail/types";
 import { ApiError } from "@/core/server/errors";
 import { clientIp, rateLimit } from "@/core/server/middleware/rate-limit";
 import type { AppEnv, PublicRoute } from "@/core/server/types";
@@ -20,6 +18,9 @@ import {
   startRegistration,
   type FlowCtx,
 } from "./flows";
+import { createDeviceRoutes } from "./routes-devices";
+import { createPasskeyRoutes } from "./routes-passkeys";
+import { fullEnv, requireTurnstile, sendLater } from "./route-utils";
 import { clearSessionCookie, revokeSession, setSessionCookie } from "./session";
 
 /** Paths without /api. Everything else under /api/auth requires a session (default deny). */
@@ -31,6 +32,10 @@ export const authPublicRoutes: PublicRoute[] = [
   { method: "POST", path: "/auth/login/verify" },
   { method: "POST", path: "/auth/password/forgot" },
   { method: "POST", path: "/auth/password/reset" },
+  // Passkey login: no Turnstile and no RL_LOGIN (R3/R5); RL_ANON covers it, and it must stay
+  // usable while the password login is locked.
+  { method: "POST", path: "/auth/passkey/login/options" },
+  { method: "POST", path: "/auth/passkey/login/verify" },
 ];
 
 const email = z
@@ -47,25 +52,6 @@ const email = z
 const password = z.string().max(PASSWORD_MAX);
 const turnstileToken = z.string().max(2048);
 const codeBody = z.object({ flowId: z.string().max(64), code: z.string().regex(/^\d{6}$/) });
-
-/** Sends after the response is computed; failures are logged without address or content, never surfaced. */
-function sendLater(c: Context<AppEnv>, mailer: Mailer, mail: MailMessage | null): void {
-  if (!mail) return;
-  c.executionCtx.waitUntil(
-    mailer.send(mail).catch((err: unknown) => {
-      log("error", "mail_failed", { module: "auth", errorName: err instanceof Error ? err.name : "unknown" });
-    }),
-  );
-}
-
-async function requireTurnstile(c: Context<AppEnv>, deps: AuthDeps, token: string): Promise<void> {
-  if (!(await deps.verifyTurnstile(token, clientIp(c)))) throw new ApiError(403, "turnstile_failed");
-}
-
-/** AppEnv's generated `Env` lacks the secrets declared in src/env.d.ts; same runtime object. */
-function fullEnv(c: Context<AppEnv>): Cloudflare.Env {
-  return c.env as Cloudflare.Env;
-}
 
 /** Mounted under /api/auth. Uses raw D1 (account tables are not household-scoped), never c.get("db"). */
 export function createAuthRoutes(makeDeps: (env: Cloudflare.Env) => AuthDeps): Hono<AppEnv> {
@@ -186,5 +172,7 @@ export function createAuthRoutes(makeDeps: (env: Cloudflare.Env) => AuthDeps): H
     return c.body(null, 204);
   });
 
+  app.route("/", createPasskeyRoutes(makeDeps));
+  app.route("/", createDeviceRoutes(makeDeps));
   return app;
 }
