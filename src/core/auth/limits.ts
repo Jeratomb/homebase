@@ -14,8 +14,9 @@ const MAIL_GLOBAL_PER_DAY = 200;
  * Login lock policy (row `login:<userId>`; userId is not PII, rows exist only for real accounts).
  * `count` is the failure counter. Every FAILS_PER_LOCK-th failure (5, 10, 15, ...) sets
  * locked_until = now + min(60, 2^(count/5 - 1)) minutes, i.e. 1, 2, 4, ... max 60 min.
- * Escalation therefore persists as long as failures keep coming. The counter restarts at 1
- * (new window, escalation reset) only when the 15 min window has elapsed AND no lock is active.
+ * Escalation persists while failures keep coming. The counter restarts at 1 (new window,
+ * escalation reset) only after a quiet period: the 15 min window has elapsed AND the last lock
+ * expired at least 15 min ago (so waiting out a lock and guessing again keeps escalating).
  * A successful login calls clearLoginFailures (row deleted). Passkey logins never check this lock.
  * recordLoginFailure is one atomic upsert statement.
  */
@@ -26,7 +27,7 @@ export async function checkLoginLock(db: DrizzleD1Database, userId: string, now:
 
 export async function recordLoginFailure(db: DrizzleD1Database, userId: string, now: number): Promise<void> {
   // SQLite evaluates all SET expressions against the OLD row, so the reset condition is repeated.
-  const reset = sql`(${authLimits.windowStart} + ${FAIL_WINDOW_MS} <= ${now} AND (${authLimits.lockedUntil} IS NULL OR ${authLimits.lockedUntil} <= ${now}))`;
+  const reset = sql`(${authLimits.windowStart} + ${FAIL_WINDOW_MS} <= ${now} AND (${authLimits.lockedUntil} IS NULL OR ${authLimits.lockedUntil} + ${FAIL_WINDOW_MS} <= ${now}))`;
   const newCount = sql`(CASE WHEN ${reset} THEN 1 ELSE ${authLimits.count} + 1 END)`;
   await db
     .insert(authLimits)

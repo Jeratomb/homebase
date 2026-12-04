@@ -37,6 +37,40 @@ describe("login lock", () => {
     expect(await checkLoginLock(db(), id, T0 + 59 * 60_000)).toEqual({ locked: true });
     expect(await checkLoginLock(db(), id, T0 + 61 * 60_000)).toEqual({ locked: false });
   });
+  it("escalates realistically (failing only when unlocked) up to the 60 min cap", async () => {
+    const id = uid();
+    let t = T0;
+    let longest = 0;
+    for (let round = 0; round < 12; round++) {
+      while ((await checkLoginLock(db(), id, t)).locked) t += 30_000;
+      const start = t;
+      for (let i = 0; i < 5; i++) await recordLoginFailure(db(), id, t);
+      while ((await checkLoginLock(db(), id, t)).locked) t += 30_000;
+      longest = Math.max(longest, t - start);
+    }
+    expect(longest).toBeGreaterThanOrEqual(60 * 60_000);
+    expect(longest).toBeLessThanOrEqual(61 * 60_000);
+  });
+  it("reaches at least a 16 min lock when the attacker waits out each lock", async () => {
+    const id = uid();
+    let t = T0;
+    const durations: number[] = [];
+    for (let round = 0; round < 6; round++) {
+      const start = t;
+      for (let i = 0; i < 5; i++) await recordLoginFailure(db(), id, t);
+      while ((await checkLoginLock(db(), id, t)).locked) t += 10_000;
+      durations.push(t - start);
+    }
+    expect(durations[4]).toBeGreaterThanOrEqual(16 * 60_000);
+  });
+  it("after a quiet period of 15 min post-lock, counting restarts with a 1 min lock", async () => {
+    const id = uid();
+    await fail(id, 10, T0); // 2nd lock (2 min)
+    const quiet = T0 + 2 * 60_000 + 15 * 60_000;
+    await fail(id, 5, quiet);
+    expect(await checkLoginLock(db(), id, quiet + 59_000)).toEqual({ locked: true });
+    expect(await checkLoginLock(db(), id, quiet + 61_000)).toEqual({ locked: false });
+  });
   it("failures older than the 15 min window do not accumulate", async () => {
     const id = uid();
     await fail(id, 4, T0);
