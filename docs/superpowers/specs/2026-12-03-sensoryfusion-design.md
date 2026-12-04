@@ -245,7 +245,7 @@ Eigener Reiter. Datenbasis ist der Betrag aus dem Pop-up.
 | OpenStreetMap Overpass | Läden im Umkreis | Koordinaten des Zuhauses (gerundet) | Server |
 | Open Food Facts | Produktsuche (nur ausdrücklich) | Suchbegriff | Server |
 | OpenFreeMap | Kartenkacheln | Kartenausschnitt (+ IP des Handys) | Handy |
-| Gmail API | Login-Codes | E-Mail-Adresse, Code | Server |
+| Gmail (SMTP) | Login-Codes | E-Mail-Adresse, Code | Server |
 
 Die Fair-Use-Regeln der Dienste (z. B. Nominatim max. 1 Anfrage/Sekunde, eigener
 User-Agent ohne persönliche Daten) werden eingehalten, Ergebnisse werden gespeichert.

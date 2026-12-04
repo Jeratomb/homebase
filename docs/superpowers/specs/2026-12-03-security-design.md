@@ -116,7 +116,7 @@ Tokens, Passwörter, privaten Schlüssel oder persönlichen Daten im Repo.**
 
 | Secret | Zweck | Bei Leck |
 |---|---|---|
-| `GMAIL_CLIENT_ID/SECRET`, `GMAIL_REFRESH_TOKEN` | Mails versenden | Token in Google widerrufen, neu erzeugen |
+| `SMTP_USER`, `SMTP_PASS` (Gmail-App-Passwort) | Mails versenden (SMTP, `smtp.gmail.com:465`) | App-Passwort im Google-Konto widerrufen, neues erzeugen. Achtung: ein App-Passwort erlaubt vollen Postfachzugriff, nicht nur Versand (siehe L-05). |
 | `VAPID_PRIVATE_KEY` | Web Push signieren | neues Schlüsselpaar → alle Geräte registrieren Push neu |
 | `PASSWORD_PEPPER` | Passwort-Hash | Rotation nur über Re-Hash beim Login; Version im Hash-Format |
 | `CLOUDFLARE_API_TOKEN` (CI) | Deploy | in Cloudflare widerrufen. Token-Rechte gelten kontoweit, deshalb läuft Homebase in einem **eigenen Cloudflare-Konto nur für diese App**. |
@@ -198,7 +198,7 @@ Status: **geplant** = Absicherung festgelegt, noch nicht gebaut · **umgesetzt**
 | N-03 | VAPID-Schlüssel | Fremde schicken Pushs im Namen der App | Privater Schlüssel nur als Secret | geplant |
 | N-04 | Fremde Subscription | Subscription eines anderen Nutzers registrieren | Subscription immer an die Session gebunden | geplant |
 | N-05 | Alte Subscriptions | Ausgeloggte/entfernte Personen bekommen weiter Haushalts-Pushs | Subscription hängt an der Session: Löschen bei Logout, Session-Widerruf, Entfernung und bei Antwort 404/410 vom Push-Dienst | geplant |
-| N-06 | Cron-Grenzen | Gratis-Plan: max. 50 externe Aufrufe pro Durchlauf → Erinnerungen fallen still aus | Versand in Paketen mit Fortsetzungsmarke; Gmail-Access-Token (~1 h) und VAPID-Signatur (bis 24 h) zwischenspeichern | geplant |
+| N-06 | Cron-Grenzen | Gratis-Plan: max. 50 externe Aufrufe pro Durchlauf → Erinnerungen fallen still aus | Versand in Paketen mit Fortsetzungsmarke; SMTP-Verbindung pro Durchlauf wiederverwenden und VAPID-Signatur (bis 24 h) zwischenspeichern | geplant |
 
 ### 6.7 Standort, Adresse & Muster (Datenschutz)
 
@@ -230,11 +230,11 @@ Status: **geplant** = Absicherung festgelegt, noch nicht gebaut · **umgesetzt**
 | L-02 | GitHub Actions | Kompromittierte Action stiehlt Secrets | Actions auf Commit-SHA pinnen; minimale `permissions`; Secrets nur im Deploy-Job | geplant |
 | L-03 | Cloudflare-Account | Übernahme → alles weg | 2FA (Passkey/Authenticator); API-Token minimal berechtigt | geplant |
 | L-04 | GitHub-Account | Code manipulieren | 2FA; Branch-Schutz für `main` (öffentliches Repo: kostenlos verfügbar) | geplant |
-| L-05 | Gmail-Account der App | Mitlesen von Login-Codes und Einladungslinks im Ordner „Gesendet“, Mails im Namen der App | 2FA; OAuth nur mit Scope `gmail.send` (kann nichts lesen/löschen). Gesendete Mails löscht ein **Google-Apps-Script** im Gmail-Konto stündlich (kostenlos, läuft bei Google). | geplant |
+| L-05 | Gmail-Account der App | Mitlesen von Login-Codes und Einladungslinks im Ordner „Gesendet“, Mails im Namen der App | 2FA am Google-Konto; Versand per SMTP mit **App-Passwort** (Entscheidung Betreiber 2026-12-03, statt Gmail-API/OAuth: einfachere Einrichtung, funktioniert lokal sofort). Restrisiko: Das App-Passwort erlaubt vollen Postfachzugriff – das Postfach dient nur der App, das Passwort liegt nur in `.env`/Wrangler-Secrets und ist jederzeit widerrufbar. Gesendete Mails löscht ein **Google-Apps-Script** im Gmail-Konto stündlich (kostenlos, läuft bei Google). | geplant |
 | L-06 | Secrets im **öffentlichen** Repo | Versehentlicher Commit → sofort weltweit lesbar | Vierfach-Absicherung aus Abschnitt 5; Rotation bei Leck | geplant |
 | L-07 | Datenverlust | Fehlerhafte Migration, versehentliches Löschen | D1 Time Travel (Gratis-Plan: 7 Tage; stellt immer die **ganze** DB wieder her). Migrationen auf Produktion nur mit manueller Freigabe. | geplant |
 | L-08 | Verlust des Cloudflare-Kontos oder der DB | Time-Travel-Verlauf geht mit der DB verloren → Totalverlust | Täglicher, **verschlüsselter Export** außerhalb des Kontos (GitHub-Actions-Artefakt); Schlüssel nur beim Betreiber (Passwortmanager), nicht in GitHub | geplant |
-| L-09 | Gmail-Refresh-Token | Läuft still ab (Passwortwechsel beim Google-Konto, 6 Monate ungenutzt) → Login-Ausweichweg, Reset, Einladungen fallen aus | Täglicher Health-Check; bei Fehler Alarm im Admin-Dashboard + Push an Admin | geplant |
+| L-09 | Gmail-App-Passwort | Wird ungültig (Passwortwechsel beim Google-Konto, 2FA deaktiviert, von Google widerrufen) → Login-Ausweichweg, Reset, Einladungen fallen aus | Täglicher Health-Check; bei Fehler Alarm im Admin-Dashboard + Push an Admin | geplant |
 | L-10 | Versions-Vorschau-URLs | Alte Worker-Versionen bleiben unter eigenen URLs erreichbar, mit Zugriff auf die Produktions-DB | `preview_urls = false` in der Wrangler-Konfiguration, CI prüft das | geplant |
 
 ### 6.10 Bots, Request-Fluten, DDoS
@@ -273,7 +273,7 @@ Fehlers zu viele Anfragen schickt, wird nur gebremst, nie bestraft.
 - **CPU-Limit:** Der Gratis-Plan erlaubt 10 ms CPU pro Request. PBKDF2 mit 100.000 Iterationen könnte das überschreiten. Muss in einem kurzen Test gemessen werden. Falls zu langsam: Iterationen senken und dafür die Kompensation (Pepper, Rate-Limits, Passkey als Standard) dokumentieren.
 - **Workers-Rate-Limiting-Binding** im Gratis-Plan verfügbar? Sonst In-Memory-Zähler pro Isolate (ungenauer).
 - **Turnstile** auf `*.workers.dev`-Hostnamen nutzbar?
-- **Gmail API:** OAuth-App im Status „In Produktion“ (im Testmodus läuft der Refresh-Token nach 7 Tagen ab; `gmail.send` ist ein sensibler Scope, unverifiziert für das eigene Konto mit Warnhinweis nutzbar). Tägliches Versandlimit des Kontos prüfen.
+- **Gmail per SMTP:** Versand aus dem Worker über `cloudflare:sockets` (z. B. `worker-mailer`) an `smtp.gmail.com:465` mit TLS testen – lokal und nach dem Deploy. Tägliches Versandlimit des Kontos prüfen.
 
 ## 8a. Claudes Entscheidungen aus der Sicherheitsprüfung (korrigierbar)
 
