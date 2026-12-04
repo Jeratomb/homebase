@@ -32,4 +32,11 @@ describe("createMailer", () => {
     await expect(m.send(msg)).rejects.toThrow("mail_not_configured");
     expect(info).not.toHaveBeenCalled();
   });
+
+  it("only an exact http://localhost origin enables the console mailer", () => {
+    for (const origin of ["http://localhost.evil.com", "http://localhost@evil.com", "https://localhost:5173", "http://127.0.0.1:5173", "not a url", ""]) {
+      expect(createMailer({ APP_ORIGIN: origin }).kind).toBe("unconfigured");
+    }
+    expect(createMailer({ APP_ORIGIN: "http://localhost" }).kind).toBe("console");
+  });
 });
