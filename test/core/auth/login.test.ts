@@ -170,7 +170,7 @@ describe("login/verify", () => {
     await seedAccount(addr);
     const { flowId } = await (await loginPw(app, addr)).json<{ flowId: string }>();
     const res = await call(app, "POST", "register/verify", { body: { flowId, code: deps.mailer.lastCode(addr) } });
-    expect(await res.json()).toEqual({ error: "flow_expired" });
+    expect(await res.json()).toEqual({ error: "invalid_code" });
   });
 
   it("mail failure still returns 202", async () => {

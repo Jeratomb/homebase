@@ -54,6 +54,13 @@ export async function clearLoginFailures(db: DrizzleD1Database, userId: string):
  * both rows are read first, then (only if ok) incremented in one batch. A concurrent race can
  * overshoot by a request or two; acceptable for a coarse abuse limit.
  */
+/** Read-only: true when the global daily mail limit is reached (no counter is written). */
+export async function globalMailExhausted(db: DrizzleD1Database, now: number): Promise<boolean> {
+  const key = `mail:global:${new Date(now).toISOString().slice(0, 10)}`;
+  const [row] = await db.select({ count: authLimits.count }).from(authLimits).where(eq(authLimits.key, key));
+  return (row?.count ?? 0) >= MAIL_GLOBAL_PER_DAY;
+}
+
 export async function takeMailQuota(
   db: DrizzleD1Database,
   email: string,

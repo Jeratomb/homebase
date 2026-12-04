@@ -159,7 +159,7 @@ describe("register/start + register/verify", () => {
     expect(await flowCount(addr)).toBe(0);
   });
 
-  it("wrong code 5 times → flow_expired, also the right code afterwards", async () => {
+  it("wrong code 5 times → invalid_code, also the correct code afterwards", async () => {
     const { app, deps } = setup();
     const addr = email();
     await allow(addr);
@@ -169,11 +169,11 @@ describe("register/start + register/verify", () => {
     for (let i = 1; i <= 5; i++) {
       const res = await call(app, "POST", "register/verify", { body: { flowId, code: wrong } });
       expect(res.status).toBe(400);
-      expect(await res.json()).toEqual({ error: i < 5 ? "invalid_code" : "flow_expired" });
+      expect(await res.json()).toEqual({ error: "invalid_code" });
     }
     const res = await call(app, "POST", "register/verify", { body: { flowId, code } });
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: "flow_expired" });
+    expect(await res.json()).toEqual({ error: "invalid_code" });
     expect(await db().select().from(users).where(eq(users.email, addr))).toHaveLength(0);
   });
 
@@ -193,7 +193,7 @@ describe("register/start + register/verify", () => {
     expect(await db().select().from(sessions).where(eq(sessions.userId, u?.id ?? ""))).toHaveLength(1);
   });
 
-  it("code expires after 10 minutes", async () => {
+  it("code expires after 10 minutes → invalid_code", async () => {
     const { app, deps } = setup();
     const addr = email();
     await allow(addr);
@@ -202,15 +202,38 @@ describe("register/start + register/verify", () => {
     deps.offset = 10 * 60_000 + 1;
     const res = await call(app, "POST", "register/verify", { body: { flowId, code } });
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: "flow_expired" });
+    expect(await res.json()).toEqual({ error: "invalid_code" });
   });
 
-  it("unknown or malformed flowId → flow_expired; malformed code → validation_error", async () => {
+  it("decoy flowId and real flowId with wrong code are indistinguishable at register/verify (A-03)", async () => {
+    const { app, deps } = setup();
+    const real = email("real");
+    await allow(real);
+    const { flowId: realId } = await (await start(app, real)).json<{ flowId: string }>();
+    const code = deps.mailer.lastCode(real) ?? "";
+    const wrong = code === "000000" ? "111111" : "000000";
+    const outsider = email("outsider");
+    const { flowId: decoyId } = await (await start(app, outsider)).json<{ flowId: string }>();
+    const existing = email("existing");
+    await allow(existing);
+    await seedAccount(existing);
+    const { flowId: decoy2 } = await (await start(app, existing)).json<{ flowId: string }>();
+    const answers = [];
+    for (const flowId of [realId, decoyId, decoy2]) {
+      const res = await call(app, "POST", "register/verify", { body: { flowId, code: wrong } });
+      answers.push({ status: res.status, body: await res.text() });
+    }
+    expect(answers[0]).toEqual({ status: 400, body: '{"error":"invalid_code"}' });
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[2]).toEqual(answers[0]);
+  });
+
+  it("unknown or malformed flowId → invalid_code; malformed code → validation_error", async () => {
     const { app } = setup();
     const r1 = await call(app, "POST", "register/verify", { body: { flowId: "a".repeat(43), code: "123456" } });
-    expect(await r1.json()).toEqual({ error: "flow_expired" });
+    expect(await r1.json()).toEqual({ error: "invalid_code" });
     const r2 = await call(app, "POST", "register/verify", { body: { flowId: "short", code: "123456" } });
-    expect(await r2.json()).toEqual({ error: "flow_expired" });
+    expect(await r2.json()).toEqual({ error: "invalid_code" });
     const r3 = await call(app, "POST", "register/verify", { body: { flowId: "a".repeat(43), code: "12345a" } });
     expect(r3.status).toBe(400);
     expect(await r3.json<{ error: string }>()).toMatchObject({ error: "validation_error" });
@@ -241,17 +264,23 @@ describe("register/start + register/verify", () => {
     expect(deps.mailer.sent).toHaveLength(3);
   });
 
-  it("global limit → 503 mail_unavailable", async () => {
+  it("global limit → 503 mail_unavailable for every address (new, registered, not whitelisted)", async () => {
     const { app, deps } = setup();
     deps.offset = 500 * 86_400_000; // own UTC day, so the global counter does not affect other tests
     const day = new Date(deps.now()).toISOString().slice(0, 10);
     await db().insert(authLimits).values({ key: `mail:global:${day}`, count: 200, windowStart: deps.now() });
-    const addr = email();
-    await allow(addr);
-    const res = await start(app, addr);
-    expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ error: "mail_unavailable" });
+    const fresh = email();
+    await allow(fresh);
+    const existing = email();
+    await allow(existing);
+    await seedAccount(existing);
+    for (const addr of [fresh, existing, email("outsider")]) {
+      const res = await start(app, addr);
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({ error: "mail_unavailable" });
+    }
     expect(deps.mailer.sent).toHaveLength(0);
+    expect(await flowCount(fresh)).toBe(0);
   });
 
   it("mail failure still returns 202 and logs mail_failed without address", async () => {

@@ -9,7 +9,7 @@ import { ApiError } from "@/core/server/errors";
 import { constantTimeEqual, generateCode, hashPassword, isTokenFormat, randomToken, sha256Hex, verifyPassword } from "./crypto";
 import type { AuthDeps } from "./deps";
 import { deviceLabel } from "./device";
-import { clearLoginFailures, checkLoginLock, recordLoginFailure, takeMailQuota } from "./limits";
+import { clearLoginFailures, checkLoginLock, globalMailExhausted, recordLoginFailure, takeMailQuota } from "./limits";
 import { createSession } from "./session";
 
 /*
@@ -74,11 +74,13 @@ export function toPublicUser(row: {
  */
 async function mailAllowed(ctx: FlowCtx, email: string): Promise<boolean> {
   const quota = await takeMailQuota(db(ctx), email, ctx.deps.now());
-  if (quota === "global_limit") {
-    log("error", "mail_global_limit", { module: "auth" });
-    throw new ApiError(503, "mail_unavailable");
-  }
+  if (quota === "global_limit") throw mailUnavailable();
   return quota === "ok";
+}
+
+function mailUnavailable(): ApiError {
+  log("error", "mail_global_limit", { module: "auth" });
+  return new ApiError(503, "mail_unavailable");
 }
 
 async function createFlow(ctx: FlowCtx, purpose: Purpose, email: string, payload: string | null) {
@@ -98,9 +100,13 @@ async function createFlow(ctx: FlowCtx, purpose: Purpose, email: string, payload
   return { flowId, code };
 }
 
-/** Consumes one attempt; on the right code deletes the flow (single use) and returns it. */
-async function consumeFlow(ctx: FlowCtx, purpose: Purpose, flowId: string, code: string) {
-  if (!isTokenFormat(flowId)) throw flowExpired();
+/**
+ * Consumes one attempt; on the right code deletes the flow (single use) and returns it.
+ * `collapse`: every failure (unknown, expired, exhausted, wrong code) throws the same invalid_code.
+ */
+async function consumeFlow(ctx: FlowCtx, purpose: Purpose, flowId: string, code: string, collapse = false) {
+  const expired = () => (collapse ? new ApiError(400, "invalid_code") : new ApiError(400, "flow_expired"));
+  if (!isTokenFormat(flowId)) throw expired();
   const idHash = await sha256Hex(flowId);
   const [row] = await db(ctx)
     .update(authFlows)
@@ -114,16 +120,16 @@ async function consumeFlow(ctx: FlowCtx, purpose: Purpose, flowId: string, code:
       ),
     )
     .returning();
-  if (!row) throw flowExpired();
+  if (!row) throw expired();
   if (!constantTimeEqual(await sha256Hex(code), row.codeHash)) {
     if (row.attempts >= MAX_ATTEMPTS) {
       await db(ctx).delete(authFlows).where(eq(authFlows.idHash, idHash));
-      throw flowExpired();
+      throw expired();
     }
     throw new ApiError(400, "invalid_code");
   }
   const deleted = await db(ctx).delete(authFlows).where(eq(authFlows.idHash, idHash)).returning({ idHash: authFlows.idHash });
-  if (deleted.length === 0) throw flowExpired(); // a concurrent request with the same code won
+  if (deleted.length === 0) throw expired(); // a concurrent request with the same code won
   return row;
 }
 
@@ -139,6 +145,8 @@ async function findUserByEmail(ctx: FlowCtx, email: string) {
  * `email` must be normalized; password length/pwned checks happen before (route).
  */
 export async function startRegistration(ctx: FlowCtx, email: string, password: string): Promise<StartResult> {
+  // Global limit first and for every address alike: a 503 only on mail paths would reveal them.
+  if (await globalMailExhausted(db(ctx), ctx.deps.now())) throw mailUnavailable();
   const passwordHash = await hashPassword(password, ctx.pepper);
   const existing = await findUserByEmail(ctx, email);
   const [listed] = await db(ctx).select().from(whitelist).where(eq(whitelist.email, email)).limit(1);
@@ -155,16 +163,22 @@ export async function startRegistration(ctx: FlowCtx, email: string, password: s
   return { flowId, mail: { to: email, ...mailTemplates.registerCode(code) } };
 }
 
-/** Creates the account only now (whitelist re-checked; unique e-mail guards double registration). */
+/**
+ * Creates the account only now (whitelist re-checked; unique e-mail guards double registration).
+ * A-03: register/start hands out decoy flowIds for not-whitelisted/registered addresses, so EVERY
+ * failure here (decoy/unknown flowId, wrong code, expired, exhausted, conflict) answers the same
+ * `400 invalid_code`; a distinct `flow_expired` would tell real flows from decoys (whitelist oracle).
+ */
 export async function completeRegistration(
   ctx: FlowCtx,
   flowId: string,
   code: string,
   userAgent: string | undefined,
 ): Promise<CompleteResult> {
-  const flow = await consumeFlow(ctx, "register", flowId, code);
+  const fail = () => new ApiError(400, "invalid_code");
+  const flow = await consumeFlow(ctx, "register", flowId, code, true);
   const [listed] = await db(ctx).select().from(whitelist).where(eq(whitelist.email, flow.email)).limit(1);
-  if (!listed || !flow.payload) throw flowExpired();
+  if (!listed || !flow.payload) throw fail();
   const now = ctx.deps.now();
   const id = crypto.randomUUID();
   const inserted = await db(ctx)
@@ -173,7 +187,7 @@ export async function completeRegistration(
     .onConflictDoNothing()
     .returning();
   const user = inserted[0];
-  if (!user) throw flowExpired(); // registered meanwhile via another flow
+  if (!user) throw fail(); // registered meanwhile via another flow
   const { token } = await createSession(ctx.d1, user.id, { now, userAgent, elevated: true });
   return { user: toPublicUser(user), token, mail: null };
 }
