@@ -174,4 +174,23 @@ describe("password/reset", () => {
     deps.pwned = null;
     expect((await reset(app, token)).status).toBe(204);
   });
+  it("password change, session revocation and lock clearing are one transaction", async () => {
+    const addr = email("atomic");
+    const { app, id, token } = await requested(addr);
+    const s1 = await createSession(env.DB, id, { now: Date.now(), elevated: false });
+    await db().insert(authLimits).values({ key: `login:${id}`, count: 5, windowStart: Date.now(), lockedUntil: Date.now() + 60_000 });
+    // Make the last statement (clearing the login lock) fail inside D1.
+    await env.DB.prepare(
+      `CREATE TRIGGER fail_clear_${id.replaceAll("-", "")} BEFORE DELETE ON auth_limits WHEN OLD.key = 'login:${id}' BEGIN SELECT RAISE(ABORT, 'boom'); END`,
+    ).run();
+    try {
+      expect((await reset(app, token)).status).toBe(500);
+    } finally {
+      await env.DB.prepare(`DROP TRIGGER fail_clear_${id.replaceAll("-", "")}`).run();
+    }
+    const [u] = await db().select().from(users).where(eq(users.id, id));
+    expect((await verifyPassword(PASSWORD, u?.passwordHash ?? null, env.PASSWORD_PEPPER)).ok).toBe(true);
+    expect((await call(app, "GET", "me", { cookie: `__Host-session=${s1.token}` })).status).toBe(200);
+    expect(await db().select().from(authLimits).where(eq(authLimits.key, `login:${id}`))).toHaveLength(1);
+  });
 });

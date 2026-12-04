@@ -1,7 +1,7 @@
 import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { getDb } from "@/core/db/client";
-import { authFlows, passwordResets, users, whitelist } from "@/core/db/schema";
+import { authFlows, authLimits, passwordResets, sessions, users, whitelist } from "@/core/db/schema";
 import { log } from "@/core/log";
 import { mailTemplates } from "@/core/mail/templates";
 import type { MailMessage } from "@/core/mail/types";
@@ -9,8 +9,8 @@ import { ApiError } from "@/core/server/errors";
 import { constantTimeEqual, generateCode, hashPassword, isTokenFormat, randomToken, sha256Hex, verifyPassword } from "./crypto";
 import type { AuthDeps } from "./deps";
 import { deviceLabel } from "./device";
-import { clearLoginFailures, checkLoginLock, globalMailExhausted, recordLoginFailure, takeMailQuota } from "./limits";
-import { createSession, ELEVATION_MS, revokeAllSessions, setElevated } from "./session";
+import { clearLoginFailures, checkLoginLock, globalMailExhausted, loginLimitKey, recordLoginFailure, takeMailQuota } from "./limits";
+import { createSession, ELEVATION_MS, setElevated } from "./session";
 
 /*
  * Code flows (register / login / elevate). Rules (spec 4.3, security design A-03):
@@ -298,14 +298,16 @@ export async function completePasswordReset(
     .where(and(eq(passwordResets.tokenHash, tokenHash), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, now)))
     .returning({ userId: passwordResets.userId });
   if (!used) throw invalid();
-  const [user] = await db(ctx)
-    .update(users)
-    .set({ passwordHash: newHash, passwordChangedAt: now })
-    .where(eq(users.id, used.userId))
-    .returning({ email: users.email });
+  // One D1 batch = one transaction: the new password never exists without all sessions revoked
+  // and the lock cleared. (If the batch fails, the token stays burnt; the user requests a new link.)
+  const d = db(ctx);
+  await d.batch([
+    d.update(users).set({ passwordHash: newHash, passwordChangedAt: now }).where(eq(users.id, used.userId)),
+    d.delete(sessions).where(eq(sessions.userId, used.userId)),
+    d.delete(authLimits).where(eq(authLimits.key, loginLimitKey(used.userId))),
+  ]);
+  const [user] = await d.select({ email: users.email }).from(users).where(eq(users.id, used.userId)).limit(1);
   if (!user) throw invalid();
-  await revokeAllSessions(ctx.d1, used.userId);
-  await clearLoginFailures(db(ctx), used.userId);
   const quota = await takeMailQuota(db(ctx), user.email, now, "notice");
   if (quota !== "ok") {
     log("warn", "notice_mail_skipped", { module: "auth" });

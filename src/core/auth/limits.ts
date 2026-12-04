@@ -21,8 +21,11 @@ const MAIL_GLOBAL_PER_DAY = 200;
  * A successful login calls clearLoginFailures (row deleted). Passkey logins never check this lock.
  * recordLoginFailure is one atomic upsert statement.
  */
+/** Key of the login-lock row (also used by the password reset batch in flows.ts). */
+export const loginLimitKey = (userId: string): string => `login:${userId}`;
+
 export async function checkLoginLock(db: DrizzleD1Database, userId: string, now: number): Promise<{ locked: boolean }> {
-  const [row] = await db.select({ lockedUntil: authLimits.lockedUntil }).from(authLimits).where(eq(authLimits.key, `login:${userId}`));
+  const [row] = await db.select({ lockedUntil: authLimits.lockedUntil }).from(authLimits).where(eq(authLimits.key, loginLimitKey(userId)));
   return { locked: row?.lockedUntil != null && row.lockedUntil > now };
 }
 
@@ -32,7 +35,7 @@ export async function recordLoginFailure(db: DrizzleD1Database, userId: string, 
   const newCount = sql`(CASE WHEN ${reset} THEN 1 ELSE ${authLimits.count} + 1 END)`;
   await db
     .insert(authLimits)
-    .values({ key: `login:${userId}`, count: 1, windowStart: now, lockedUntil: null })
+    .values({ key: loginLimitKey(userId), count: 1, windowStart: now, lockedUntil: null })
     .onConflictDoUpdate({
       target: authLimits.key,
       set: {
@@ -46,7 +49,7 @@ export async function recordLoginFailure(db: DrizzleD1Database, userId: string, 
 }
 
 export async function clearLoginFailures(db: DrizzleD1Database, userId: string): Promise<void> {
-  await db.delete(authLimits).where(eq(authLimits.key, `login:${userId}`));
+  await db.delete(authLimits).where(eq(authLimits.key, loginLimitKey(userId)));
 }
 
 /*
