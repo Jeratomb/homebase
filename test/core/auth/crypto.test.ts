@@ -76,6 +76,11 @@ describe("passwords", () => {
     const h = await hashWithIterations("pw", 50000);
     expect(await verifyPassword("pw", h, PEPPER)).toEqual({ ok: true, needsRehash: true });
   });
+  it("rejects iteration counts above the workerd limit without throwing", async () => {
+    const h = await hashPassword("pw", PEPPER);
+    const [, , salt, mac] = h.split("$");
+    expect(await verifyPassword("pw", `v1$200000$${salt}$${mac}`, PEPPER)).toEqual({ ok: false, needsRehash: false });
+  });
   it("malformed hashes fail without throwing", async () => {
     for (const bad of ["", "garbage", "v2$60000$aaaa$bbbb", "v1$abc$aaaa$bbbb", "v1$60000$$"]) {
       expect(await verifyPassword("pw", bad, PEPPER)).toEqual({ ok: false, needsRehash: false });

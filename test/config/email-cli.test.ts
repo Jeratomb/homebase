@@ -9,6 +9,9 @@ describe("assertCliSafeEmail", () => {
       expect(() => assertCliSafeEmail(v)).toThrow();
     },
   );
+  it("throws for addresses longer than 254 chars", () => {
+    expect(() => assertCliSafeEmail(`${"a".repeat(250)}@x.de`)).toThrow();
+  });
   it("accepts a plain address", () => {
     expect(() => assertCliSafeEmail("anna.b+1@example.de")).not.toThrow();
   });

@@ -1,5 +1,7 @@
 // WebCrypto only (runs in workerd). No node:crypto.
 const ITERATIONS = 60000;
+// workerd hard limit for PBKDF2 iterations; higher values throw in deriveBits.
+const MAX_ITERATIONS = 100_000;
 const VERSION = "v1";
 const SALT_BYTES = 16;
 const enc = new TextEncoder();
@@ -93,7 +95,7 @@ export async function verifyPassword(
     !/^[0-9]+$/.test(iterRaw ?? "") ||
     !Number.isSafeInteger(iterations) ||
     iterations < 1 ||
-    iterations > 10_000_000 ||
+    iterations > MAX_ITERATIONS ||
     salt === null ||
     salt.length === 0 ||
     expected === null ||

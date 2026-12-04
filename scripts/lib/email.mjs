@@ -17,7 +17,7 @@ export function normalizeEmail(raw) {
 const CLI_SAFE = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 
 export function assertCliSafeEmail(email) {
-  if (typeof email !== "string" || !CLI_SAFE.test(email)) {
+  if (typeof email !== "string" || email.length > MAX_LENGTH || !CLI_SAFE.test(email)) {
     throw new Error("E-Mail enthält unzulässige Zeichen für den CLI-Einsatz.");
   }
 }
