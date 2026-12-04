@@ -160,14 +160,18 @@ describe("session resolution", () => {
     // Counting UPDATEs: first request today updates, second does not.
     const counter = { n: 0 };
     const e = { ...env, DB: spyDb(counter) };
-    await get(build(), "/api/auth/me", cookie, e);
+    const first = await get(build(), "/api/auth/me", cookie, e);
     expect(counter.n).toBe(2); // 1 read + 1 update
+    const reissued = first.headers.get("Set-Cookie") ?? "";
+    expect(reissued).toContain("__Host-session=" + cookie.split("=")[1]);
+    expect(reissued).toContain("Max-Age=2592000");
     const after1 = await read();
     expect(after1?.last_seen_day).toBe(Math.floor(Date.now() / DAY));
     expect(after1?.expires_at).toBeGreaterThan(before!.expires_at);
 
     counter.n = 0;
-    await get(build(), "/api/auth/me", cookie, e);
+    const second = await get(build(), "/api/auth/me", cookie, e);
+    expect(second.headers.get("Set-Cookie")).toBeNull();
     expect(counter.n).toBe(1); // read only
     expect((await read())?.expires_at).toBe(after1?.expires_at);
 
@@ -205,6 +209,23 @@ describe("cookie", () => {
       expect(cleared).toContain(part);
     }
     expect(cleared).not.toMatch(/Domain/i);
+  });
+});
+
+describe("cookie ordering", () => {
+  it("a later clear comes after a re-issued cookie in the same response", async () => {
+    const { cookie } = await login(null, Date.now() - 2 * DAY);
+    const app = new Hono<AppEnv>();
+    app.get("/logout", async (c) => {
+      await resolveSession(c);
+      clearSessionCookie(c);
+      return c.body(null, 204);
+    });
+    const res = await app.request("/logout", { headers: { Cookie: cookie } }, env);
+    const all = res.headers.getSetCookie();
+    expect(all).toHaveLength(2);
+    expect(all[0]).toContain("Max-Age=2592000");
+    expect(all[1]).toContain("Max-Age=0");
   });
 });
 

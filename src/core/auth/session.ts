@@ -63,6 +63,8 @@ export async function resolveSession(c: Context<AppEnv>): Promise<Session | null
       .update(sessions)
       .set({ lastSeenDay: today, expiresAt: now + SESSION_DAYS * DAY_MS })
       .where(eq(sessions.id, row.sessionId));
+    // Slide the browser-side lifetime too (at most one Set-Cookie per day).
+    setSessionCookie(c, token);
   }
   const role = row.role === "founder" || row.role === "member" ? row.role : null;
   const household = role ? row.householdId : null;
