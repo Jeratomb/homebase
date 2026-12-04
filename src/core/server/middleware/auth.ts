@@ -1,11 +1,10 @@
 import { createMiddleware } from "hono/factory";
-import { createScopedDb } from "@/core/db/scoped";
 import { ApiError } from "../errors";
 import type { AppEnv, PublicRoute, ResolveSession } from "../types";
 
 const BUILTIN_PUBLIC: PublicRoute[] = [{ method: "GET", path: "/health" }];
 
-/** Default-deny: every route requires a session unless listed as public. */
+/** Default-deny: every route requires a session unless listed as public. Sets `session` only; `db` comes from the module household guard. */
 export function auth(resolveSession: ResolveSession, publicRoutes: PublicRoute[] = []) {
   const allowed = new Set([...BUILTIN_PUBLIC, ...publicRoutes].map((r) => `${r.method} ${r.path}`));
   return createMiddleware<AppEnv>(async (c, next) => {
@@ -16,7 +15,6 @@ export function auth(resolveSession: ResolveSession, publicRoutes: PublicRoute[]
     const session = await resolveSession(c);
     if (!session) throw new ApiError(401, "unauthorized");
     c.set("session", session);
-    c.set("db", createScopedDb(c.env.DB, session.householdId));
     await next();
   });
 }

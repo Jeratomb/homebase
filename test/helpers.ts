@@ -4,10 +4,12 @@ import type { Hono } from "hono";
 import { getDb } from "@/core/db/client";
 import { households } from "@/core/db/schema";
 import { createApp } from "@/core/server/app";
-import type { AppEnv, ServerModule, Session } from "@/core/server/types";
+import type { AppEnv, HouseholdSession, ServerModule, Session } from "@/core/server/types";
 
-export function testSession(overrides: Partial<Session> = {}): Session {
+export function testSession(overrides: Partial<HouseholdSession> = {}): HouseholdSession {
   return {
+    sessionId: "00000000-0000-4000-8000-0000000000aa",
+    elevatedUntil: 0,
     userId: "00000000-0000-4000-8000-000000000001",
     householdId: "00000000-0000-4000-8000-000000000002",
     role: "founder",
