@@ -280,7 +280,7 @@ async function notice(
   const [user] = await db(ctx).select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
   if (!user) return null;
   // users.email is stored normalized, as the quota key requires. A notice never blocks the action.
-  if ((await takeMailQuota(db(ctx), user.email, ctx.now)) !== "ok") {
+  if ((await takeMailQuota(db(ctx), user.email, ctx.now, "notice")) !== "ok") {
     log("warn", "notice_mail_skipped", { module: "auth" });
     return null;
   }

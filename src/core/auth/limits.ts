@@ -8,6 +8,7 @@ const FAILS_PER_LOCK = 5;
 const MAX_LOCK_MIN = 60;
 const MAIL_WINDOW_MS = 3_600_000;
 const MAIL_PER_ADDRESS = 3;
+const NOTICE_PER_ADDRESS = 10;
 const MAIL_GLOBAL_PER_DAY = 200;
 
 /*
@@ -49,8 +50,10 @@ export async function clearLoginFailures(db: DrizzleD1Database, userId: string):
 }
 
 /*
- * Mail quota: 3/h per address (key `mail:<sha256(normalized email)>`, window restarts after 1 h)
- * and 200/UTC day global (key `mail:global:<YYYY-MM-DD>`). Counters increase only on "ok":
+ * Mail quota: 3/h per address for code/link mails (key `mail:<sha256(normalized email)>`, window
+ * restarts after 1 h); security notices use a separate bucket (`notice:<sha256>`, 10/h), so notices
+ * never eat the code/link budget and anonymous code requests cannot suppress notices. Both kinds
+ * count against 200/UTC day global (key `mail:global:<YYYY-MM-DD>`). Counters increase only on "ok":
  * both rows are read first, then (only if ok) incremented in one batch. A concurrent race can
  * overshoot by a request or two; acceptable for a coarse abuse limit.
  */
@@ -65,16 +68,18 @@ export async function takeMailQuota(
   db: DrizzleD1Database,
   email: string,
   now: number,
+  kind: "code" | "notice" = "code",
 ): Promise<"ok" | "address_limit" | "global_limit"> {
   const day = new Date(now).toISOString().slice(0, 10);
   const globalKey = `mail:global:${day}`;
-  const addrKey = `mail:${await sha256Hex(email)}`;
+  const addrKey = `${kind === "notice" ? "notice" : "mail"}:${await sha256Hex(email)}`;
+  const perAddress = kind === "notice" ? NOTICE_PER_ADDRESS : MAIL_PER_ADDRESS;
   const rows = await db.select().from(authLimits).where(sql`${authLimits.key} IN (${globalKey}, ${addrKey})`);
   const g = rows.find((r) => r.key === globalKey);
   const a = rows.find((r) => r.key === addrKey);
   if ((g?.count ?? 0) >= MAIL_GLOBAL_PER_DAY) return "global_limit";
   const addrActive = a !== undefined && a.windowStart + MAIL_WINDOW_MS > now;
-  if (addrActive && a.count >= MAIL_PER_ADDRESS) return "address_limit";
+  if (addrActive && a.count >= perAddress) return "address_limit";
 
   const dayStart = Date.parse(`${day}T00:00:00Z`);
   await db.batch([

@@ -124,4 +124,25 @@ describe("mail quota", () => {
     const rows = await db().select().from(authLimits).where(like(authLimits.key, "%@%"));
     expect(rows).toEqual([]);
   });
+  it("notices use their own bucket of 10 per hour and do not consume the 3 code mails", async () => {
+    const day = "2031-05-05";
+    const at = Date.parse(`${day}T10:00:00Z`);
+    const email = `${uid()}@example.test`;
+    for (let i = 0; i < 10; i++) expect(await takeMailQuota(db(), email, at, "notice")).toBe("ok");
+    expect(await takeMailQuota(db(), email, at, "notice")).toBe("address_limit");
+    for (let i = 0; i < 3; i++) expect(await takeMailQuota(db(), email, at)).toBe("ok");
+    expect(await takeMailQuota(db(), email, at)).toBe("address_limit");
+    expect(await takeMailQuota(db(), email, at + 3_600_000, "notice")).toBe("ok");
+    const n = await db().select().from(authLimits).where(eq(authLimits.key, `notice:${await sha256Hex(email)}`));
+    expect(n[0]!.count).toBe(1);
+    // notices still count against the global daily limit: 10 + 3 + 1
+    const g = await db().select().from(authLimits).where(eq(authLimits.key, `mail:global:${day}`));
+    expect(g[0]!.count).toBe(14);
+  });
+  it("notices are refused at the global daily limit", async () => {
+    const day = "2031-06-05";
+    const at = Date.parse(`${day}T10:00:00Z`);
+    await db().insert(authLimits).values({ key: `mail:global:${day}`, count: 200, windowStart: at });
+    expect(await takeMailQuota(db(), `${uid()}@example.test`, at, "notice")).toBe("global_limit");
+  });
 });

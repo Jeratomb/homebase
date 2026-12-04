@@ -5,10 +5,11 @@ import type {
 } from "@simplewebauthn/server";
 import { eq } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
+import { sha256Hex } from "@/core/auth/crypto";
 import { getDb } from "@/core/db/client";
 import { authLimits, passkeys, sessions, webauthnChallenges } from "@/core/db/schema";
 import { b64url, SoftAuthenticator } from "../../webauthn-authenticator";
-import { assertCleanLogs, call, email, loginCookie, PASSWORD, seedAccount, sessionCookie, setup, watchLogs } from "./auth-helpers";
+import { allow, assertCleanLogs, call, email, loginCookie, PASSWORD, seedAccount, sessionCookie, setup, watchLogs } from "./auth-helpers";
 
 const logs = watchLogs();
 afterAll(() => assertCleanLogs(logs()));
@@ -473,5 +474,39 @@ describe("elevation", () => {
     const res = await call(ctx.app, "POST", "elevate/passkey/options", { cookie });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "no_passkey" });
+  });
+});
+
+describe("notice mails have their own quota", () => {
+  it("register → passkey added → password login (code + notice) → forgot still sends a link", async () => {
+    const { app, deps } = setup();
+    const addr = email("first-hour");
+    await allow(addr);
+    const start = await call(app, "POST", "register/start", { body: { email: addr, password: PASSWORD, turnstileToken: "t" } });
+    const { flowId } = await start.json<{ flowId: string }>();
+    const v = await call(app, "POST", "register/verify", { body: { flowId, code: deps.mailer.lastCode(addr) } });
+    const cookie = sessionCookie(v)!;
+    const opt = await (await call(app, "POST", "passkey/register/options", { cookie })).json<RegOpts>();
+    const response = await new SoftAuthenticator().register(opt.options);
+    expect((await call(app, "POST", "passkey/register/verify", { cookie, body: { challengeId: opt.challengeId, response } })).status).toBe(201);
+    await loginCookie(app, deps, addr);
+    // register code, passkey_added notice, login code, password_login notice
+    expect(deps.mailer.sent.map((m) => m.subject)).toHaveLength(4);
+    expect((await call(app, "POST", "password/forgot", { body: { email: addr, turnstileToken: "t" } })).status).toBe(202);
+    expect(deps.mailer.sent).toHaveLength(5);
+    expect(deps.mailer.lastLink(addr)).toContain("/reset#token=");
+  });
+
+  it("notices beyond 10 per hour are skipped while code mails still go out", async () => {
+    const { app, deps } = setup();
+    const addr = email("noisy");
+    const userId = await seedAccount(addr);
+    await db().insert(authLimits).values({ key: `notice:${await sha256Hex(addr)}`, count: 10, windowStart: Date.now() });
+    const cookie = await loginCookie(app, deps, addr);
+    expect(cookie).toBeDefined();
+    // Only the login code went out; the password_login notice was skipped.
+    expect(deps.mailer.sent).toHaveLength(1);
+    expect(deps.mailer.lastCode(addr)).toMatch(/^\d{6}$/);
+    expect(userId).toBeTruthy();
   });
 });

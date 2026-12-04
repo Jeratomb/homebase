@@ -235,7 +235,7 @@ export async function completePasswordLogin(
   await clearLoginFailures(db(ctx), user.id);
   const { token } = await createSession(ctx.d1, user.id, { now, userAgent, elevated: true });
   // A notice must never block the login: quota problems only skip the mail.
-  const quota = await takeMailQuota(db(ctx), user.email, now);
+  const quota = await takeMailQuota(db(ctx), user.email, now, "notice");
   const mail =
     quota === "ok" ? { to: user.email, ...mailTemplates.notice("password_login", deviceLabel(userAgent)) } : null;
   if (!mail) log("warn", "notice_mail_skipped", { module: "auth" });
@@ -306,7 +306,7 @@ export async function completePasswordReset(
   if (!user) throw invalid();
   await revokeAllSessions(ctx.d1, used.userId);
   await clearLoginFailures(db(ctx), used.userId);
-  const quota = await takeMailQuota(db(ctx), user.email, now);
+  const quota = await takeMailQuota(db(ctx), user.email, now, "notice");
   if (quota !== "ok") {
     log("warn", "notice_mail_skipped", { module: "auth" });
     return null;
