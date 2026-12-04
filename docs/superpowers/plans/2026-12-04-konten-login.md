@@ -160,7 +160,7 @@ function clientIp(c: Context<AppEnv>): string;                    // CF-Connecti
 function checkLoginLock(db: DrizzleD1Database, userId: string, now: number): Promise<{ locked: boolean }>;
 function recordLoginFailure(db, userId: string, now: number): Promise<void>;   // ab 5 Fehlversuchen in 15 Min: Sperre 1 Min, verdoppelt je weiterer Sperre, max 60 Min
 function clearLoginFailures(db, userId: string): Promise<void>;
-function takeMailQuota(db, email: string, now: number): Promise<"ok" | "address_limit" | "global_limit">; // 3/h pro Adresse, 200/UTC-Tag global; zählt nur bei "ok"
+function takeMailQuota(db, email: string, now: number, kind: "code" | "notice" = "code"): Promise<"ok" | "address_limit" | "global_limit">; // code: 3/h pro Adresse; notice (Umsetzung 2026-12-04): eigener Zähler, 10/h; beide 200/UTC-Tag global; zählt nur bei "ok"
 ```
 
 - [ ] **Step 1: Failing tests** – `rateLimit` mit Fake-Limiter (`{ limit: async () => ({ success: false }) }`) → 429, Body `{error:"rate_limited"}`, Header `Retry-After: 60`; Erfolg → `next()`; `key` liefert null → kein Aufruf. `ApiError(429,"x",{retryAfterSec:5})` → Header `Retry-After: 5`. Limits: 4 Fehlversuche → nicht gesperrt; 5. → gesperrt; nach 61 s (injizierte Zeit) frei; nächste Sperre 2 Min; `clearLoginFailures` hebt auf. `takeMailQuota`: 3× ok, 4. `address_limit`, nach 1 h wieder ok; global: 200 ok, 201. `global_limit` (Test mit vorbefülltem Zähler). `auth_limits` enthält keine Klartext-E-Mail (Spalte `key` matcht nicht `@`).

@@ -95,7 +95,7 @@ Kein zusätzlicher Mail-Code: Das Anklicken des Links beweist den Zugriff aufs P
 |---|---|
 | Login-Versuche pro E-Mail (nur Passwort-Weg) | 5 pro 15 Min, danach exponentiell wachsende Sperre. **Passkey-Login bleibt immer möglich**, damit ein Angreifer den echten Besitzer nicht aussperren kann. |
 | Login-Versuche pro IP | 20 pro 15 Min (Umsetzung siehe Fußnote¹) |
-| Code-/Reset-Mails pro E-Mail | 3 pro Stunde |
+| Code-/Reset-Mails pro E-Mail | 3 pro Stunde (Umsetzung 2026-12-04: Hinweis-Mails haben einen eigenen Zähler mit 10 pro Stunde, der zur Tagesobergrenze zählt) |
 | Einladungen pro Haushalt | 10 pro Tag |
 | Mails insgesamt | Tagesobergrenze deutlich unter dem Gmail-Limit, damit der Account nicht gesperrt wird |
 
