@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { getDb } from "@/core/db/client";
 import { authLimits, sessions, users } from "@/core/db/schema";
-import { allow, assertCleanLogs, call, email, PASSWORD, seedAccount, sessionCookie, setup, watchLogs } from "./auth-helpers";
+import { allow, assertCleanLogs, call, email, loginCookie, PASSWORD, seedAccount, sessionCookie, setup, watchLogs } from "./auth-helpers";
 
 const logs = watchLogs();
 afterAll(() => assertCleanLogs(logs()));
@@ -234,5 +234,52 @@ describe("me, logout, config", () => {
     }
     expect(statuses.slice(0, 5)).toEqual([401, 401, 401, 401, 401]);
     expect(statuses[5]).toBe(429);
+  });
+});
+
+describe("RL_LOGIN coverage", () => {
+  const rejectingEnv = () => {
+    const limited: string[] = [];
+    const RL_LOGIN = {
+      limit: async () => {
+        limited.push("hit");
+        return { success: false };
+      },
+    } as unknown as RateLimit;
+    return { env: { ...env, RL_LOGIN }, limited };
+  };
+  const post = (app: ReturnType<typeof setup>["app"], e: object, path: string, body: unknown, cookie?: string) => {
+    const headers: Record<string, string> = {
+      Origin: "http://localhost:5173",
+      "CF-Connecting-IP": crypto.randomUUID(),
+      "Content-Type": "application/json",
+    };
+    if (cookie) headers["Cookie"] = cookie;
+    return app.request(`http://localhost/api/auth/${path}`, { method: "POST", headers, body: JSON.stringify(body) }, e);
+  };
+
+  it.each(["login/password", "login/verify", "register/start", "register/verify", "password/forgot", "password/reset"])(
+    "%s is limited by RL_LOGIN",
+    async (path) => {
+      const { app } = setup();
+      const { env: e, limited } = rejectingEnv();
+      const res = await post(app, e, path, {});
+      expect(res.status).toBe(429);
+      expect(await res.json()).toEqual({ error: "rate_limited" });
+      expect(limited).toHaveLength(1);
+    },
+  );
+
+  it("passkey routes are not limited by RL_LOGIN", async () => {
+    const { app, deps } = setup();
+    const addr = email("pk");
+    await seedAccount(addr);
+    const cookie = await loginCookie(app, deps, addr);
+    const { env: e, limited } = rejectingEnv();
+    expect((await post(app, e, "passkey/login/options", {})).status).toBe(200);
+    expect((await post(app, e, "passkey/login/verify", { challengeId: "x", response: {} })).status).toBe(401);
+    expect((await post(app, e, "passkey/register/options", {}, cookie)).status).toBe(200);
+    expect((await post(app, e, "elevate/passkey/options", {}, cookie)).status).not.toBe(429);
+    expect(limited).toHaveLength(0);
   });
 });
