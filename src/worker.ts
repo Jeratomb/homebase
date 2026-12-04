@@ -1,10 +1,14 @@
-import { Hono } from "hono";
+import { createDeps } from "@/core/auth/deps";
+import { authPublicRoutes, createAuthRoutes } from "@/core/auth/routes";
 import { resolveSession } from "@/core/auth/session";
 import { createApp } from "@/core/server/app";
-import type { AppEnv } from "@/core/server/types";
 import { serverModules } from "@/modules/index.server";
 
 export default {
-  // Auth routes arrive with Task 7 (createAuthRoutes); empty until then.
-  fetch: createApp({ modules: serverModules, resolveSession, authRoutes: new Hono<AppEnv>() }).fetch,
+  fetch: createApp({
+    modules: serverModules,
+    resolveSession,
+    publicRoutes: authPublicRoutes,
+    authRoutes: createAuthRoutes(createDeps),
+  }).fetch,
 } satisfies ExportedHandler<Env>;
