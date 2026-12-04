@@ -8,9 +8,10 @@ export type LogFields = {
   errorName?: string;
   module?: string;
   event?: string;
+  count?: number;
 };
 
-const ALLOWED = ["requestId", "route", "method", "status", "durationMs", "errorName", "module", "event"] as const;
+const ALLOWED = ["requestId", "route", "method", "status", "durationMs", "errorName", "module", "event", "count"] as const;
 const MAX_LEN = 200;
 
 function clip(value: string): string {

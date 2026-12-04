@@ -15,7 +15,9 @@
     "db:generate": "drizzle-kit generate",
     "cf-typegen": "wrangler types",
     "prepare": "git config core.hooksPath .githooks",
-    "check:config": "node scripts/check-config.mjs"
+    "check:config": "node scripts/check-config.mjs",
+    "whitelist": "node scripts/whitelist.mjs",
+    "admin": "node scripts/admin.mjs"
   },
   "dependencies": {
     "@hono/zod-validator": "0.9.1",
