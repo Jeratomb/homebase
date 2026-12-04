@@ -150,6 +150,24 @@ describe("security page", () => {
   });
 });
 
+describe("security page elevation by mail", () => {
+  it("shows the mail limit text when no code mail can be sent", async () => {
+    stubFetch({
+      "GET /api/auth/me": () => json(me("h1")),
+      "GET /api/auth/sessions": () => json({ sessions: [] }),
+      "GET /api/auth/passkeys": () => json({ passkeys: [] }),
+      "POST /api/auth/passkey/register/options": () => json({ error: "elevation_required" }, 403),
+      "POST /api/auth/elevate/passkey/options": () => json({ error: "no_passkeys" }, 400),
+      "POST /api/auth/elevate/start": () => json({ error: "mail_limit" }, 429),
+    });
+    await renderAt("/settings/security");
+    fireEvent.click(await screen.findByRole("button", { name: strings.security.addPasskey }));
+    fireEvent.click(await screen.findByRole("button", { name: strings.security.elevation.mail }));
+    expect(await screen.findByText(strings.errors.mailLimit)).toBeTruthy();
+    expect(screen.queryByLabelText(strings.security.elevation.codeLabel)).toBeNull();
+  });
+});
+
 describe("login page", () => {
   it("passkey cancel shows password option", async () => {
     stubFetch({

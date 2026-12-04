@@ -7,6 +7,7 @@ export const strings = {
   errors: {
     rateLimited: "Zu viele Versuche – bitte kurz warten.",
     generic: "Das hat nicht geklappt. Bitte versuche es erneut.",
+    mailLimit: "Keine Mail mehr möglich – in einer Stunde erneut versuchen.",
     mailUnavailable: "Mails können gerade nicht versendet werden. Bitte versuche es später erneut.",
     turnstileFailed: "Die Sicherheitsprüfung ist fehlgeschlagen. Bitte versuche es erneut.",
     passwordTooShort: "Das Passwort ist zu kurz.",

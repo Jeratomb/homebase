@@ -27,6 +27,7 @@ export const meQueryOptions = () =>
 /** User-facing text for a failed call. Raw server codes are never shown. */
 export function errorText(e: unknown, fallback: string = strings.errors.generic): string {
   if (e instanceof ApiError) {
+    if (e.code === "mail_limit") return strings.errors.mailLimit;
     if (e.status === 429) return strings.errors.rateLimited;
     if (e.code === "mail_unavailable") return strings.errors.mailUnavailable;
     if (e.code === "turnstile_failed") return strings.errors.turnstileFailed;

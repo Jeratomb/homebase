@@ -317,15 +317,16 @@ export async function completePasswordReset(
 }
 
 /**
- * Elevation by mail code (A-09) for the signed-in account. Same order as registration: global
- * limit first (503), per-address limit -> decoy flowId without mail (202). The flow is bound to
- * the account's (normalized) e-mail; verify requires the same account.
+ * Elevation by mail code (A-09) for the signed-in account. Global limit first (503). The route
+ * requires a session, so there is nothing to enumerate: the per-address limit answers openly
+ * `429 mail_limit` instead of a decoy. The flow is bound to the account's (normalized) e-mail;
+ * verify requires the same account.
  */
 export async function startElevation(ctx: FlowCtx, userId: string): Promise<StartResult> {
   if (await globalMailExhausted(db(ctx), ctx.deps.now())) throw mailUnavailable();
   const user = await getMe(ctx.d1, userId);
   if (!user) throw new ApiError(401, "unauthorized");
-  if (!(await mailAllowed(ctx, user.email))) return { flowId: randomToken(), mail: null };
+  if (!(await mailAllowed(ctx, user.email))) throw new ApiError(429, "mail_limit");
   const { flowId, code } = await createFlow(ctx, "elevate", user.email, null);
   return { flowId, mail: { to: user.email, ...mailTemplates.elevateCode(code) } };
 }

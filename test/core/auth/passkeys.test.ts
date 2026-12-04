@@ -388,6 +388,23 @@ describe("elevation", () => {
     expect((await call(ctx.app, "POST", "elevate/verify", { cookie, body: { flowId, code } })).status).toBe(400);
   });
 
+  it("elevate/start at the per-address mail limit answers 429 mail_limit without a mail", async () => {
+    const ctx = setup();
+    const addr = email();
+    const userId = await seedAccount(addr);
+    const cookie = await loginCookie(ctx.app, ctx.deps, addr);
+    await unelevate(userId);
+    await db()
+      .insert(authLimits)
+      .values({ key: `mail:${await sha256Hex(addr)}`, count: 3, windowStart: Date.now() })
+      .onConflictDoUpdate({ target: authLimits.key, set: { count: 3, windowStart: Date.now() } });
+    const sent = ctx.deps.mailer.sent.length;
+    const res = await call(ctx.app, "POST", "elevate/start", { cookie });
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: "mail_limit" });
+    expect(ctx.deps.mailer.sent).toHaveLength(sent);
+  });
+
   it("elevate flow of another account cannot be used", async () => {
     const ctx = setup();
     const a = email();
