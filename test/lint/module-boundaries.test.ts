@@ -38,6 +38,12 @@ tester.run("module-boundaries", rule, {
     // importsAuthCore: server-side core may use auth and mail
     { filename: f("src/core/server/app.ts"), code: 'import { a } from "@/core/auth/session";' },
     { filename: f("src/core/auth/routes.ts"), code: 'import { a } from "@/core/mail/mailer";' },
+    // importsAccountTable: auth/db core may use account tables; households and non-account names are fine elsewhere
+    { filename: f("src/core/auth/flows.ts"), code: 'import { users, authLimits } from "@/core/db/schema";' },
+    { filename: f("src/core/db/scoped.ts"), code: 'import { users } from "./schema";' },
+    { filename: f("src/core/server/app.ts"), code: 'import { households } from "@/core/db/schema";' },
+    { filename: f("scripts/whitelist.mjs"), code: 'import { whitelist } from "../src/core/db/schema";' },
+    { filename: f("test/core/auth/login.test.ts"), code: 'import { users } from "@/core/db/schema";' },
     // test code is not this rule's business (config excludes it), but non-src files are ignored
     { filename: f("test/fixtures/notes-module/server.ts"), code: 'import { a } from "@/core/db/client";' },
   ],
@@ -137,6 +143,27 @@ tester.run("module-boundaries", rule, {
       filename: f("src/modules/shopping/client/List.tsx"),
       code: 'import { a } from "../../wishlist/contracts";',
       errors: [{ messageId: "crossModuleImport" }],
+    },
+    // importsAccountTable (account tables are not household-scoped)
+    ...[
+      'import { users } from "@/core/db/schema";',
+      'import { households, sessions } from "@/core/db/schema";',
+      'import { passkeys as p } from "@/core/db/schema";',
+      'import type { authFlows } from "@/core/db/schema";',
+      'import * as schema from "@/core/db/schema";',
+      'export { webauthnChallenges } from "@/core/db/schema";',
+      'export * from "@/core/db/schema";',
+      'const m = import("@/core/db/schema");',
+    ].map((code) => ({ filename: f("src/core/server/app.ts"), code, errors: [{ messageId: "importsAccountTable" }] })),
+    ...["passwordResets", "whitelist", "authLimits"].map((name) => ({
+      filename: f("src/core/server/worker-hooks.ts"),
+      code: `import { ${name} } from "../db/schema";`,
+      errors: [{ messageId: "importsAccountTable" }],
+    })),
+    {
+      filename: f("src/modules/shopping/server.ts"),
+      code: 'import { users } from "@/core/db/schema";',
+      errors: [{ messageId: "importsAccountTable" }],
     },
     // importsAuthCore (security register H-01)
     {

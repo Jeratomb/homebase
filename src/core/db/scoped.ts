@@ -1,6 +1,6 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import type { HouseholdTable } from "./household-table";
+import { isHouseholdTable, type HouseholdTable } from "./household-table";
 
 type Managed = "id" | "householdId" | "createdAt";
 
@@ -40,7 +40,11 @@ function stripManaged(values: object): Record<string, unknown> {
  */
 export function createScopedDb(d1: D1Database, householdId: string): ScopedDb {
   const db = drizzle(d1);
-  const own = (table: HouseholdTable) => eq(table.householdId, householdId);
+  // Defence in depth: the types already reject unbranded tables (e.g. `users`); a cast must not bypass it.
+  const own = (table: HouseholdTable) => {
+    if (!isHouseholdTable(table)) throw new Error("not a household table");
+    return eq(table.householdId, householdId);
+  };
   const byId = (table: HouseholdTable, id: string) => and(own(table), eq(table.id, id));
 
   // No `this` below: methods must keep working when destructured.
@@ -60,6 +64,7 @@ export function createScopedDb(d1: D1Database, householdId: string): ScopedDb {
     findById,
 
     async insert(table, values) {
+      if (!isHouseholdTable(table)) throw new Error("not a household table");
       const rows = await db
         .insert(table)
         .values({ ...stripManaged(values), householdId } as never)

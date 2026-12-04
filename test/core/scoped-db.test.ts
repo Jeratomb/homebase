@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getDb } from "@/core/db/client";
-import { households } from "@/core/db/schema";
+import { households, sessions, users } from "@/core/db/schema";
 import { createScopedDb } from "@/core/db/scoped";
 import { notes } from "../fixtures/notes-module/schema";
 import { seedHousehold } from "../helpers";
@@ -110,5 +110,26 @@ describe("scoped db", () => {
     await getDb(env.DB).delete(households).where(eq(households.id, A));
     expect(await a.findMany(notes)).toHaveLength(0);
     expect(await b.findMany(notes)).toHaveLength(1);
+  });
+
+  it("account tables are rejected by the types and at runtime", async () => {
+    const a = createScopedDb(env.DB, A);
+    // Type level: only tables created with householdTable() carry the brand.
+    const typeOnly = () => {
+      // @ts-expect-error users is an account table, not a household table
+      void a.findMany(users);
+      // @ts-expect-error users is an account table, not a household table
+      void a.update(users, "x", { isSystemAdmin: true });
+      // @ts-expect-error sessions is an account table, not a household table
+      void a.remove(sessions, "x");
+      // @ts-expect-error households itself is not a household table
+      void a.findById(households, "x");
+    };
+    void typeOnly;
+    // Runtime (defence in depth against casts).
+    await expect(a.findMany(users as never)).rejects.toThrow("not a household table");
+    await expect(a.update(users as never, "x", { isSystemAdmin: true } as never)).rejects.toThrow("not a household table");
+    await expect(a.insert(users as never, {} as never)).rejects.toThrow("not a household table");
+    await expect(a.findMany(notes)).resolves.toEqual([]);
   });
 });
