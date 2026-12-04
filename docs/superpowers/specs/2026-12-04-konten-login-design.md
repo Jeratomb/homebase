@@ -106,7 +106,7 @@ Nicht bei normalem Passkey-Login (sonst Mail bei jedem Öffnen der App).
 **Lokale Entwicklung.**
 - `__Host-session` braucht `Secure`. Chrome und Firefox akzeptieren das auf `http://localhost`; Safari nicht → lokales Testen in Chrome/Firefox, Safari erst nach dem Deploy.
 - WebAuthn: `rpId = localhost`, Origin = `APP_ORIGIN`.
-- Mails gehen auch lokal echt über SMTP, wenn `SMTP_USER`/`SMTP_PASS` gesetzt sind. Fehlen sie, schreibt ein Konsolen-Mailer Betreff und Text ins Terminal (nur lokal; im Produktionsbuild ist das ausgeschlossen).
+- Mails gehen auch lokal echt über SMTP, wenn `SMTP_USER`/`SMTP_PASS` gesetzt sind. Fehlen sie, schreibt ein Konsolen-Mailer Betreff und Text ins Terminal (nur lokal; im Produktionsbuild ist das ausgeschlossen). (Umsetzung 2026-12-04: Laufzeit-Gate statt Build-Ausschluss, nur bei `APP_ORIGIN` `http://localhost`; Test: sonst `mail_not_configured`.)
 - Tests nutzen einen Fake-Mailer, der Codes/Links abfängt.
 
 ## 5. Datenmodell (neue Tabellen, alle Zeiten Unix-ms UTC)
@@ -126,7 +126,8 @@ E-Mail-Adressen in `auth_limits` nur als Hash. Abgelaufene Einträge (`auth_flow
 
 ## 6. Schnittstellen (`/api/auth/*`)
 
-Öffentlich (Turnstile + `RL_ANON`): `POST register/start`, `POST register/verify`, `POST login/password`, `POST login/verify`, `POST passkey/login/options`, `POST passkey/login/verify`, `POST password/forgot`, `POST password/reset`.
+Öffentlich (alle mit `RL_ANON`): `POST register/start`, `POST register/verify`, `POST login/password`, `POST login/verify`, `POST passkey/login/options`, `POST passkey/login/verify`, `POST password/forgot`, `POST password/reset`.
+(Umsetzung 2026-12-04) Turnstile nur auf `register/start`, `login/password` und `password/forgot` (Routen, die Mail oder Passwortprüfung auslösen); die Verify-Routen schützen Flow-ID, Versuchszähler und Limit. `RL_LOGIN` (5 pro 60 s je IP) zusätzlich auf `login/*`, `register/*` und `password/*`; die Passkey-Routen haben nur `RL_ANON`. `register/verify` beantwortet **jeden** Fehlschlag (unbekannte/Attrappen-Flow-ID, falscher oder abgelaufener Code, erschöpfte Versuche) identisch mit `400 invalid_code` (A-03, kein Whitelist-Orakel); `login/verify` behält `flow_expired`, weil Login-Flows erst nach korrektem Passwort existieren.
 Mit Session: `GET me`, `POST logout`, `POST elevate/start` + `POST elevate/verify` (Mail-Code), `POST elevate/passkey/options` + `POST elevate/passkey/verify` (Bestätigung per Passkey, eigener Challenge-Zweck `elevate`), `POST passkey/register/options` + `POST passkey/register/verify` (nur erhöht), `GET sessions`, `DELETE sessions/:id`, `GET passkeys`, `DELETE passkeys/:id`.
 
 - Links aus Mails (Reset) öffnen eine Client-Seite; das Token wird erst bei `POST password/reset` verbraucht (A-12).
@@ -139,7 +140,7 @@ Mit Session: `GET me`, `POST logout`, `POST elevate/start` + `POST elevate/verif
 Umgesetzt in diesem Plan, Status danach „umgesetzt“ bzw. „getestet“: A-01, A-02, A-03, A-04, A-05 (Konto-Mails), A-07, A-08, A-09, A-10, A-11, A-12, A-13 (Hinweis-Seite), S-01–S-05, S-07, B-01 (ggf. ohne Turnstile, siehe 4.2), B-03.
 Neue Einträge fürs Register:
 - **A-14 CLI-Skripte** (Whitelist/Admin): Eingaben gelangen in SQL → strenge Validierung, Tests mit bösartigen Eingaben.
-- **A-15 Konsolen-Mailer**: Codes im Terminal → nur ohne SMTP-Zugang und nie im Produktionsbuild; Test, dass der Produktionspfad ihn nicht enthält.
+- **A-15 Konsolen-Mailer**: Codes im Terminal → nur ohne SMTP-Zugang und nur bei `APP_ORIGIN` `http://localhost` (Laufzeit-Gate, kein Build-Ausschluss; Umsetzung 2026-12-04); Test, dass ein anderer Ursprung `mail_not_configured` wirft.
 - **A-16 HIBP-Ausfall**: Leak-Prüfung entfällt still → Log-Ereignis, übrige Schutzschichten bleiben (akzeptiert).
 
 Weiter offen (später): S-06 (Deploy), A-06 (bleibt akzeptiert), Stufe 2 aus 6.10 (Admin-Plan).
