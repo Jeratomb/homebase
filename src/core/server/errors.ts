@@ -6,17 +6,23 @@ import { log } from "../log";
 import type { AppEnv } from "./types";
 
 export class ApiError extends Error {
+  readonly retryAfterSec: number | undefined;
   constructor(
-    readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429,
+    readonly status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429 | 503,
     readonly code: string,
+    opts?: { retryAfterSec?: number },
   ) {
     super(code);
     this.name = "ApiError";
+    this.retryAfterSec = opts?.retryAfterSec;
   }
 }
 
 export const onError: ErrorHandler<AppEnv> = (err, c) => {
-  if (err instanceof ApiError) return c.json({ error: err.code }, err.status);
+  if (err instanceof ApiError) {
+    if (err.retryAfterSec !== undefined) c.header("Retry-After", String(err.retryAfterSec));
+    return c.json({ error: err.code }, err.status);
+  }
   if (err instanceof ZodError) return c.json({ error: "validation_error" }, 400);
   if (err instanceof HTTPException && err.status < 500) {
     // Never expose err.message.

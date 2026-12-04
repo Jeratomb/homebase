@@ -1,0 +1,93 @@
+import { env } from "cloudflare:workers";
+import { eq, like } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { sha256Hex } from "@/core/auth/crypto";
+import { checkLoginLock, clearLoginFailures, recordLoginFailure, takeMailQuota } from "@/core/auth/limits";
+import { getDb } from "@/core/db/client";
+import { authLimits } from "@/core/db/schema";
+
+const db = () => getDb(env.DB);
+const T0 = Date.UTC(2026, 0, 10, 12, 0, 0);
+const uid = () => crypto.randomUUID();
+
+async function fail(id: string, n: number, at: number) {
+  for (let i = 0; i < n; i++) await recordLoginFailure(db(), id, at);
+}
+
+describe("login lock", () => {
+  it("locks on the 5th failure, not before", async () => {
+    const id = uid();
+    await fail(id, 4, T0);
+    expect(await checkLoginLock(db(), id, T0)).toEqual({ locked: false });
+    await fail(id, 1, T0);
+    expect(await checkLoginLock(db(), id, T0)).toEqual({ locked: true });
+  });
+  it("unlocks after 61 s; next lock lasts 2 min", async () => {
+    const id = uid();
+    await fail(id, 5, T0);
+    expect(await checkLoginLock(db(), id, T0 + 59_000)).toEqual({ locked: true });
+    expect(await checkLoginLock(db(), id, T0 + 61_000)).toEqual({ locked: false });
+    await fail(id, 5, T0 + 61_000);
+    expect(await checkLoginLock(db(), id, T0 + 61_000 + 119_000)).toEqual({ locked: true });
+    expect(await checkLoginLock(db(), id, T0 + 61_000 + 121_000)).toEqual({ locked: false });
+  });
+  it("caps at 60 minutes", async () => {
+    const id = uid();
+    await fail(id, 5 * 12, T0);
+    expect(await checkLoginLock(db(), id, T0 + 59 * 60_000)).toEqual({ locked: true });
+    expect(await checkLoginLock(db(), id, T0 + 61 * 60_000)).toEqual({ locked: false });
+  });
+  it("failures older than the 15 min window do not accumulate", async () => {
+    const id = uid();
+    await fail(id, 4, T0);
+    await fail(id, 1, T0 + 16 * 60_000);
+    expect(await checkLoginLock(db(), id, T0 + 16 * 60_000)).toEqual({ locked: false });
+  });
+  it("clearLoginFailures lifts the lock and resets escalation", async () => {
+    const id = uid();
+    await fail(id, 5, T0);
+    await clearLoginFailures(db(), id);
+    expect(await checkLoginLock(db(), id, T0)).toEqual({ locked: false });
+    await fail(id, 5, T0);
+    expect(await checkLoginLock(db(), id, T0 + 61_000)).toEqual({ locked: false });
+  });
+  it("unknown user is not locked", async () => {
+    expect(await checkLoginLock(db(), uid(), T0)).toEqual({ locked: false });
+  });
+});
+
+describe("mail quota", () => {
+  it("3 per hour per address, then address_limit, ok again after 1 h", async () => {
+    const email = `${uid()}@example.test`;
+    for (let i = 0; i < 3; i++) expect(await takeMailQuota(db(), email, T0)).toBe("ok");
+    expect(await takeMailQuota(db(), email, T0)).toBe("address_limit");
+    expect(await takeMailQuota(db(), email, T0 + 3_600_000)).toBe("ok");
+  });
+  it("global limit of 200 per UTC day; limit hits do not count", async () => {
+    const day = "2031-03-05";
+    const at = Date.parse(`${day}T10:00:00Z`);
+    await db().insert(authLimits).values({ key: `mail:global:${day}`, count: 199, windowStart: at });
+    const email = `${uid()}@example.test`;
+    expect(await takeMailQuota(db(), email, at)).toBe("ok");
+    expect(await takeMailQuota(db(), email, at)).toBe("global_limit");
+    const g = await db().select().from(authLimits).where(eq(authLimits.key, `mail:global:${day}`));
+    expect(g[0]!.count).toBe(200);
+    const a = await db().select().from(authLimits).where(eq(authLimits.key, `mail:${await sha256Hex(email)}`));
+    expect(a[0]!.count).toBe(1);
+    // next UTC day is fresh
+    expect(await takeMailQuota(db(), email, at + 86_400_000)).toBe("ok");
+  });
+  it("address limit does not bump the global counter", async () => {
+    const day = "2031-04-05";
+    const at = Date.parse(`${day}T10:00:00Z`);
+    const email = `${uid()}@example.test`;
+    for (let i = 0; i < 4; i++) await takeMailQuota(db(), email, at);
+    const g = await db().select().from(authLimits).where(eq(authLimits.key, `mail:global:${day}`));
+    expect(g[0]!.count).toBe(3);
+  });
+  it("never stores a plaintext e-mail", async () => {
+    await takeMailQuota(db(), `${uid()}@example.test`, T0);
+    const rows = await db().select().from(authLimits).where(like(authLimits.key, "%@%"));
+    expect(rows).toEqual([]);
+  });
+});
