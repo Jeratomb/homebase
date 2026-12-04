@@ -22,9 +22,12 @@ export function LoginPage() {
   const options = useQuery({
     queryKey: OPTIONS_KEY,
     queryFn: () => postJson<OptionsResponse<PublicKeyCredentialRequestOptionsJSON>>("/api/auth/passkey/login/options"),
+    // The server challenge lives 5 min: refresh before that, and when a resumed PWA comes back
+    // to the foreground with stale options (timers do not run while the app is suspended).
     staleTime: 4 * 60_000,
+    refetchInterval: 4 * 60_000,
+    refetchOnWindowFocus: true,
     retry: false,
-    refetchOnWindowFocus: false,
   });
   const [passwordMode, setPasswordMode] = useState(false);
   const [hint, setHint] = useState<string | null>(null);

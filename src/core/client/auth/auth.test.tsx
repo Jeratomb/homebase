@@ -185,6 +185,28 @@ describe("login page", () => {
     expect(await screen.findByText(strings.login.passkeyCancelled)).toBeTruthy();
     expect(screen.getByRole("button", { name: strings.login.usePassword })).toBeTruthy();
   });
+
+  it("refreshes passkey options before the 5 min server challenge expires", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const f = stubFetch({
+        "GET /api/auth/me": () => json({ error: "unauthorized" }, 401),
+        "GET /api/auth/config": () => json({ turnstileSiteKey: "k" }),
+        "POST /api/auth/passkey/login/options": () => json({ challengeId: "c", options: { challenge: "x" } }),
+      });
+      await renderAt("/login");
+      await screen.findByRole("button", { name: strings.login.passkey });
+      await waitFor(() => {
+        expect(calls(f, "POST /api/auth/passkey/login/options")).toHaveLength(1);
+      });
+      await vi.advanceTimersByTimeAsync(4 * 60_000 + 1_000);
+      await waitFor(() => {
+        expect(calls(f, "POST /api/auth/passkey/login/options")).toHaveLength(2);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("code page", () => {
@@ -208,9 +230,55 @@ describe("code page", () => {
     fireEvent.change(input, { target: { value: "12ab34-56x789" } });
     expect((input as HTMLInputElement).value).toBe("123456");
     fireEvent.click(screen.getByRole("button", { name: strings.code.submit }));
-    expect(await screen.findByText(strings.code.invalid)).toBeTruthy();
+    expect(await screen.findByText(strings.code.wrongCode)).toBeTruthy();
     const body = JSON.parse((calls(f, "POST /api/auth/login/verify")[0]?.[1] as RequestInit).body as string) as unknown;
     expect(body).toEqual({ flowId: "f1", code: "123456" });
+  });
+
+  async function toCodePage(verify: Handler, purpose: "login" | "register") {
+    stubFetch({
+      "POST /api/auth/login/password": () => json({ flowId: "f1" }, 202),
+      "POST /api/auth/register/start": () => json({ flowId: "f1" }, 202),
+      "GET /api/auth/config": () => json({ turnstileSiteKey: "k" }),
+      "POST /api/auth/passkey/login/options": () => json({ challengeId: "c", options: { challenge: "x" } }),
+      "GET /api/auth/me": () => json({ error: "unauthorized" }, 401),
+      [`POST /api/auth/${purpose}/verify`]: verify,
+    });
+    if (purpose === "login") {
+      await renderAt("/login");
+      fireEvent.click(await screen.findByRole("button", { name: strings.login.usePassword }));
+    } else {
+      await renderAt("/register");
+    }
+    fireEvent.change(await screen.findByLabelText(strings.fields.email), { target: { value: "a@b.de" } });
+    fireEvent.change(screen.getByLabelText(strings.fields.password), { target: { value: "correct horse battery" } });
+    const submit = screen.getByRole<HTMLButtonElement>("button", { name: purpose === "login" ? strings.login.submit : strings.register.submit });
+    await waitFor(() => {
+      expect(submit.disabled).toBe(false);
+    });
+    fireEvent.click(submit);
+    fireEvent.change(await screen.findByLabelText(strings.code.label), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: strings.code.submit }));
+  }
+
+  it("login: wrong code keeps the user on the page without a restart link", async () => {
+    await toCodePage(() => json({ error: "invalid_code" }, 400), "login");
+    expect(await screen.findByText(strings.code.wrongCode)).toBeTruthy();
+    expect(screen.queryByText(strings.code.invalid)).toBeNull();
+    expect(screen.queryByRole("link", { name: strings.code.restart })).toBeNull();
+    expect(screen.getByLabelText(strings.code.label)).toBeTruthy();
+  });
+
+  it("login: expired flow offers a restart", async () => {
+    await toCodePage(() => json({ error: "flow_expired" }, 400), "login");
+    expect(await screen.findByText(strings.code.invalid)).toBeTruthy();
+    expect(screen.getByRole("link", { name: strings.code.restart })).toBeTruthy();
+  });
+
+  it("register: every failure stays collapsed (R8) and offers a restart", async () => {
+    await toCodePage(() => json({ error: "invalid_code" }, 400), "register");
+    expect(await screen.findByText(strings.code.invalid)).toBeTruthy();
+    expect(screen.getByRole("link", { name: strings.code.restart })).toBeTruthy();
   });
 });
 

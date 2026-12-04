@@ -40,6 +40,7 @@ export const strings = {
     label: "Code aus der Mail",
     submit: "Bestätigen",
     invalid: "Code falsch oder abgelaufen – bitte neu starten",
+    wrongCode: "Code falsch – bitte erneut eingeben",
     restart: "Neu starten",
     noMail: "Keine Mail bekommen? In einer Stunde erneut versuchen.",
   },

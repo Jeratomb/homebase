@@ -35,7 +35,11 @@ export function CodePage() {
       if (flow.purpose === "register") await navigate({ to: "/passkey-setup", replace: true });
       else await navigate({ to: safeNext(next ?? null), replace: true });
     } catch (e) {
-      if (e instanceof ApiError && e.status === 400) {
+      // Login tells a wrong code (retry here) from a dead flow (restart). Registration keeps every
+      // failure collapsed into invalid_code (ruling R8, whitelist oracle), so it always restarts.
+      if (e instanceof ApiError && e.status === 400 && flow.purpose === "login" && e.code === "invalid_code") {
+        setError(s.wrongCode);
+      } else if (e instanceof ApiError && e.status === 400) {
         setError(s.invalid);
         setFailed(true);
       } else setError(errorText(e));
