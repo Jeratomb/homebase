@@ -11,7 +11,7 @@ const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
 
 const queryClient = createQueryClient();
-const router = createAppRouter(clientModules);
+const router = createAppRouter(clientModules, undefined, queryClient);
 
 createRoot(root).render(
   <StrictMode>
