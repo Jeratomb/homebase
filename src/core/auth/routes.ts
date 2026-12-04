@@ -10,11 +10,13 @@ import type { AuthDeps } from "./deps";
 import { normalizeEmail } from "./email";
 import {
   completePasswordLogin,
+  completePasswordReset,
   completeRegistration,
   getMe,
   PASSWORD_MAX,
   PASSWORD_MIN,
   startPasswordLogin,
+  startPasswordReset,
   startRegistration,
   type FlowCtx,
 } from "./flows";
@@ -27,6 +29,8 @@ export const authPublicRoutes: PublicRoute[] = [
   { method: "POST", path: "/auth/register/verify" },
   { method: "POST", path: "/auth/login/password" },
   { method: "POST", path: "/auth/login/verify" },
+  { method: "POST", path: "/auth/password/forgot" },
+  { method: "POST", path: "/auth/password/reset" },
 ];
 
 const email = z
@@ -126,6 +130,37 @@ export function createAuthRoutes(makeDeps: (env: Cloudflare.Env) => AuthDeps): H
     sendLater(c, deps.mailer, mail);
     return c.json({ user }, 200);
   });
+
+  app.post(
+    "/password/forgot",
+    loginLimit,
+    // Not normalized by the schema: a malformed address must look like an unknown one.
+    jsonBody(z.object({ email: z.string().max(320), turnstileToken })),
+    async (c) => {
+      const deps = makeDeps(fullEnv(c));
+      const body = c.req.valid("json");
+      await requireTurnstile(c, deps, body.turnstileToken);
+      const mail = await startPasswordReset(ctxOf(c, deps), normalizeEmail(body.email));
+      sendLater(c, deps.mailer, mail);
+      return c.body(null, 202);
+    },
+  );
+
+  app.post(
+    "/password/reset",
+    loginLimit,
+    jsonBody(z.object({ token: z.string().max(128), password })),
+    async (c) => {
+      const deps = makeDeps(fullEnv(c));
+      const body = c.req.valid("json");
+      const mail = await completePasswordReset(ctxOf(c, deps), body.token, body.password, c.req.header("User-Agent"), async () => {
+        if (Array.from(body.password).length < PASSWORD_MIN) throw new ApiError(400, "password_too_short");
+        if ((await deps.isPwned(body.password)) === true) throw new ApiError(400, "password_pwned");
+      });
+      sendLater(c, deps.mailer, mail);
+      return c.body(null, 204);
+    },
+  );
 
   app.get("/me", async (c) => {
     const session = c.get("session");

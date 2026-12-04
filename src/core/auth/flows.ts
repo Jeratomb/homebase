@@ -1,7 +1,7 @@
-import { and, eq, gt, lt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { getDb } from "@/core/db/client";
-import { authFlows, users, whitelist } from "@/core/db/schema";
+import { authFlows, passwordResets, users, whitelist } from "@/core/db/schema";
 import { log } from "@/core/log";
 import { mailTemplates } from "@/core/mail/templates";
 import type { MailMessage } from "@/core/mail/types";
@@ -10,7 +10,7 @@ import { constantTimeEqual, generateCode, hashPassword, isTokenFormat, randomTok
 import type { AuthDeps } from "./deps";
 import { deviceLabel } from "./device";
 import { clearLoginFailures, checkLoginLock, globalMailExhausted, recordLoginFailure, takeMailQuota } from "./limits";
-import { createSession } from "./session";
+import { createSession, revokeAllSessions } from "./session";
 
 /*
  * Code flows (register / login; elevate follows in Task 9). Rules (spec 4.3, security design A-03):
@@ -245,4 +245,71 @@ export async function completePasswordLogin(
 export async function getMe(d1: D1Database, userId: string): Promise<{ email: string } | undefined> {
   const [row] = await getDb(d1).select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
   return row;
+}
+
+const RESET_TTL_MS = 30 * 60_000;
+
+/**
+ * Password reset request (A-03). Global limit first and for every address alike (503), then
+ * unknown address / per-address limit -> null (route answers the same 202 without mail, no D1 write).
+ * Only the mail path increments quotas. Older unused resets of the user are deleted (invalidate-older).
+ * `email` must be normalized (null = syntactically invalid, treated as unknown).
+ */
+export async function startPasswordReset(ctx: FlowCtx, email: string | null): Promise<MailMessage | null> {
+  if (await globalMailExhausted(db(ctx), ctx.deps.now())) throw mailUnavailable();
+  const user = email === null ? undefined : await findUserByEmail(ctx, email);
+  if (!user || email === null) return null;
+  if (!(await mailAllowed(ctx, email))) return null;
+  const token = randomToken();
+  const now = ctx.deps.now();
+  await db(ctx).delete(passwordResets).where(and(eq(passwordResets.userId, user.id), isNull(passwordResets.usedAt)));
+  await db(ctx)
+    .insert(passwordResets)
+    .values({ tokenHash: await sha256Hex(token), userId: user.id, expiresAt: now + RESET_TTL_MS });
+  return { to: email, ...mailTemplates.passwordReset(`${ctx.appOrigin}/reset#token=${token}`) };
+}
+
+/**
+ * Order (documented choice): token validity is checked first (read-only), then `checkPassword`
+ * (length / pwned; throws its own error), then the token is consumed atomically. So a rejected
+ * password never burns the token (user retries), and an invalid token always answers the same
+ * invalid_token regardless of the password. The final UPDATE ... RETURNING decides concurrent winners.
+ * No session is created; all sessions are revoked, login lock cleared, notice mail returned.
+ */
+export async function completePasswordReset(
+  ctx: FlowCtx,
+  token: string,
+  password: string,
+  userAgent: string | undefined,
+  checkPassword: () => Promise<void>,
+): Promise<MailMessage | null> {
+  const invalid = () => new ApiError(400, "invalid_token");
+  if (!isTokenFormat(token)) throw invalid();
+  const tokenHash = await sha256Hex(token);
+  const live = and(eq(passwordResets.tokenHash, tokenHash), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, ctx.deps.now()));
+  const [pending] = await db(ctx).select({ userId: passwordResets.userId }).from(passwordResets).where(live).limit(1);
+  if (!pending) throw invalid();
+  await checkPassword();
+  const newHash = await hashPassword(password, ctx.pepper);
+  const now = ctx.deps.now();
+  const [used] = await db(ctx)
+    .update(passwordResets)
+    .set({ usedAt: now })
+    .where(and(eq(passwordResets.tokenHash, tokenHash), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, now)))
+    .returning({ userId: passwordResets.userId });
+  if (!used) throw invalid();
+  const [user] = await db(ctx)
+    .update(users)
+    .set({ passwordHash: newHash, passwordChangedAt: now })
+    .where(eq(users.id, used.userId))
+    .returning({ email: users.email });
+  if (!user) throw invalid();
+  await revokeAllSessions(ctx.d1, used.userId);
+  await clearLoginFailures(db(ctx), used.userId);
+  const quota = await takeMailQuota(db(ctx), user.email, now);
+  if (quota !== "ok") {
+    log("warn", "notice_mail_skipped", { module: "auth" });
+    return null;
+  }
+  return { to: user.email, ...mailTemplates.notice("password_reset", deviceLabel(userAgent)) };
 }
